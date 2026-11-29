@@ -150,11 +150,11 @@ function specialistView(role: string, data: Record<string, any>, name: string): 
     },
     FINANCE: {
       eyebrow: "Finance overview",
-      description: "Revenue, settlement, and payment performance.",
+      description: "Live all-time treasury figures. Confirmed test activity is excluded from earned revenue, while money owed remains protected.",
       metrics: [
-        { label: "Revenue", value: money(data.totalRevenue || data.revenue), description: "Recorded platform revenue", icon: Banknote, tone: "green" },
-        { label: "Pending settlements", value: money(data.pendingSettlements), description: "Funds awaiting settlement", icon: Clock3, tone: "gold" },
-        { label: "Transactions", value: number(data.totalTransactions), description: "Processed payment events", icon: CheckCircle2, tone: "blue" },
+        { label: "Earned revenue", value: money(data.totalRevenue), description: "All time, confirmed test accounts excluded", icon: Banknote, tone: "green" },
+        { label: "Customer liability", value: money(data.customerLiability), description: "Protected balances, including unresolved test accounts", icon: Clock3, tone: "gold" },
+        { label: "Operator payable", value: money(data.operatorPayable), description: "Money owed; not available for UfitGo spending", icon: CheckCircle2, tone: "blue" },
       ],
     },
     TECHNICAL: {

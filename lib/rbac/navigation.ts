@@ -127,9 +127,10 @@ export const ADMIN_NAVIGATION: AdminNavigationGroup[] = [
   {
     label: "Administration",
     icon: Settings,
-    permissions: ["settings.manage", "audit.read"],
+    permissions: ["settings.manage", "audit.read", "users.cleanup"],
     mode: "any",
     items: [
+      { label: "Test account cleanup", href: "/dashboard/account-cleanup", icon: Database, permissions: ["users.cleanup"], available: true },
       { label: "Platform admins", href: "/dashboard/admins", icon: ShieldCheck, permissions: ["settings.manage"], available: true },
       { label: "System architecture", href: "/dashboard/architecture", icon: BookOpenCheck, permissions: ["settings.manage"], available: true },
       { label: "Operator policies", href: "/dashboard/operator-policies", icon: BookOpenCheck, permissions: ["settings.manage"], available: true },

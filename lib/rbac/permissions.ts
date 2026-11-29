@@ -35,6 +35,12 @@ export interface RoleDefinition {
 }
 
 export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
+  {
+    key: "users.cleanup",
+    label: "Clean Up Selected Test Accounts",
+    capability: "Can clean eligible test accounts and exclude or restore confirmed test financial activity in reporting",
+    group: "Operations",
+  },
   // Team & Access Control
   {
     key: "team.view",
@@ -232,7 +238,7 @@ export const PERMISSION_GROUPS = {
     "secrets.view",
   ],
   Analytics: ["analytics.read"],
-  Operations: ["users.manage", "operators.manage", "packages.manage", "bookings.manage", "journeys.manage"],
+  Operations: ["users.manage", "users.cleanup", "operators.manage", "packages.manage", "bookings.manage", "journeys.manage"],
   Finance: ["finance.summary.read", "payments.read", "settlements.manage", "commissions.manage", "reconciliation.manage"],
   Compliance: ["kyc.manage", "kyb.manage", "compliance.manage"],
   Support: ["leads.manage"],
@@ -304,4 +310,3 @@ export function hasAllPermissions(admin: Pick<AdminProfile, "role" | "permission
 export function hasAnyPermission(admin: Pick<AdminProfile, "role" | "permissions">, required: readonly Permission[]) {
   return required.length === 0 || isUnrestricted(admin) || required.some((permission) => admin.permissions.includes(permission))
 }
-

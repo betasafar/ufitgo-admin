@@ -63,6 +63,7 @@ type WefitGroupRecord = {
 
 type TreasuryReconciliation = {
   generatedAt: string
+  testDataPolicy?: { excludedAccounts: number; note: string }
   platformFeePolicy: { percent: number; cap: number }
   customerLiability: {
     totalCustomerLiability: number
@@ -114,10 +115,10 @@ export default function TreasuryFloatPage() {
         cache: "no-store",
       })
       const treasuryPayload = await treasuryResponse.json().catch(() => null)
-      if (treasuryPayload?.customerLiability) {
-        setTreasury(treasuryPayload)
-      }
+      if (!treasuryResponse.ok || !treasuryPayload?.customerLiability) throw new Error(treasuryPayload?.message || "Unable to load treasury reconciliation.")
+      setTreasury(treasuryPayload)
     } catch (err) {
+      setTreasury(null)
       setError(err instanceof Error ? err.message : "Unable to load treasury float reconciliation.")
     } finally {
       setLoading(false)
@@ -182,6 +183,11 @@ export default function TreasuryFloatPage() {
           {error}
         </div>
       )}
+      {treasury?.testDataPolicy && <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm">
+        <strong>{treasury.testDataPolicy.excludedAccounts} test accounts excluded from earned revenue.</strong>{" "}
+        {treasury.testDataPolicy.note}{" "}
+        <Link className="underline" href="/dashboard/account-cleanup">Review test accounts</Link>
+      </div>}
 
       <section className="rounded-xl border border-[#d7e2dc] bg-white p-5 shadow-[0_10px_30px_rgba(20,55,40,0.06)]">
         <div className="flex flex-col gap-3 border-b border-[#e5ede8] pb-4 lg:flex-row lg:items-center lg:justify-between">

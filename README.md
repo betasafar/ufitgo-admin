@@ -10,6 +10,71 @@ This repository is linked to a [v0](https://v0.app) project. You can continue de
 
 ## Getting Started
 
+### Selected test-account cleanup
+
+Administration > Test account cleanup supports selecting existing customer
+accounts without prior test tags. Super Admin is allowed automatically; other
+staff need `users.cleanup` (or the existing wildcard access). Preview is read-only
+and expires after five minutes. Execution requires an exact email confirmation,
+a reason, a verified-backup acknowledgment, and the acting admin's password.
+
+The user API discovers local user-ID/email dependencies and PostgreSQL foreign
+keys, then deletes only reviewed eligible tables in one transaction with its
+audit entry. Empty wallets without a provider account can be removed. Financial
+history, verified identity, provider accounts, bookings, files, shared rows,
+unknown tables, row-level security, custom triggers, inheritance, composite foreign keys and
+cross-schema dependencies block deletion; they are not silently skipped or
+overridden by Super Admin. This is
+not a full database wipe or an external-provider/account closure tool. No files
+or other service databases are deleted. Resolve blocked cases with a reviewed
+maintenance process. Stop customer writes and background writers for the
+maintenance window before executing: related tables are briefly write-locked,
+but these locks do not prevent queued writes to tables without foreign keys
+after commit. Failures roll back. References stored only in unlinked JSON or
+other services require a separate inventory and reviewed cleanup. Successful
+audit history retains actor ID, customer UUID, an email hash, reason and deleted
+counts, not customer secrets.
+
+Deploy the user API migration `AddAccountCleanupAudit1795100000000` and user API,
+then admin API, then this frontend. If an execution response is interrupted,
+check cleanup history before retrying. No cleanup is run during deployment.
+
+#### Accounts with financial test activity
+
+The same search > preview > confirm flow recommends **Exclude test activity from
+reports** when an account has financial history. Preview shows its treasury
+earned-revenue contribution and booking collections separately; do not add the
+two figures together. Admin confirms that all activity belongs to testing,
+enters `EXCLUDE TEST <email>`, a reason and their password. The exclusion and
+audit (including previewed financial impact) commit atomically. Accounts with
+mixed real-customer and test activity must use a transaction-level finance
+review instead of this account-level tool.
+
+This marks the account's past and future activity as test for user API booking
+dashboard/analytics revenue, analytics totals, treasury earned revenue and the
+live Finance overview. Treasury totals are not limited to the latest 500
+transactions. Refresh open report tabs after applying an exclusion.
+
+No ledger rows, accounts, provider mappings, bookings or files are deleted by
+financial exclusion. Customer wallet/savings balances, operator payables and
+provider cash remain unchanged and protected, including real payments made by
+a test customer. Exclusion does not create spendable cash, issue refunds, close
+accounts, cancel bookings or release inventory. Settlement/provider ledgers and
+other-service databases remain intact. Confirmed sandbox balances still need
+source-verified reconciliation before their liabilities can be removed.
+
+For a mistaken exclusion, preview the same customer again and choose **Restore
+production reporting**, confirming `RESTORE <email>` with a reason and password.
+The restore is audited too. Successful history labels deletion, exclusion and
+restoration distinctly. A financially excluded account remains blocked from
+hard deletion.
+
+Before deploying this update, run both user API migrations in order:
+`AddAccountCleanupAudit1795100000000`, then
+`AddFinancialTestAccounts1795200000000`. Deploy the user API, admin API and
+frontend in that order. Reports require the new classification table; a missing
+migration is an error, not a successful zero-revenue response.
+
 ### Admin session activity
 
 Admin sessions expire after 15 minutes of inactivity, with a warning two minutes
