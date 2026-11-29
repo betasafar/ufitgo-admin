@@ -12,6 +12,14 @@ This repository is linked to a [v0](https://v0.app) project. You can continue de
 
 ### Assisted customer onboarding: Phase 5
 
+Super Admin Settings > Platform features > **Register with an Agent** controls
+mobile signup entry remotely (`enableAssistedOnboarding` / release mode).
+Live adds the self/agent choice after Get Started; Off opens self-signup directly.
+Welcome remains unchanged. Changes reach the updated app on configuration refresh
+(startup, foreground return or active polling every 30 seconds), not a new release.
+Dev Only requires an existing signed-in tester account; use Live for a guest pilot.
+Backend pairing/identity/activation provisioning flags remain separate safeguards.
+
 Operations > Customer onboarding requires `users.onboard`; Super Admin has
 existing wildcard access. The page scans the customer's app QR or accepts
 its 32-character code, then waits for customer approval. The customer can then

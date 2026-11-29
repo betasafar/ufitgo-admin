@@ -185,6 +185,7 @@ const featureToggles: Array<{
   desc: string
   superAdminOnly?: boolean
 }> = [
+  { key: "enableAssistedOnboarding", label: "Register with an Agent", desc: "Keep Welcome unchanged. Get Started offers self-signup or agent registration when Live; Off goes directly to self-signup. Updates on the app's next configuration refresh. Requires the onboarding backend to be provisioned.", superAdminOnly: true },
   { key: "enableConciergeCalls", label: "In-App Concierge Voice Calls", desc: "Enable free in-app Agora voice calls between pilgrims and the admin Concierge Call Desk.", superAdminOnly: true },
   { key: "enablePilgrimFxAccount", badgeId: "fx", label: "Travel FX (SAR / USD Account & Cards)", desc: "Enable the Travel FX SAR / USD Virtual Account, 1-click Virtual Card, Physical Contactless Card ordering, and NFC Tap-to-Pay." },
   { key: "enablePilgrimFxConvertBack", label: "Allow Convert Back (SAR / USD → NGN)", desc: "Allow returning travellers to convert unspent SAR/USD back into their UfitFlex Naira balance. Keep OFF in Year 1 to lock in repeat trip retention." },
