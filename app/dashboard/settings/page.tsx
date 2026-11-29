@@ -331,6 +331,7 @@ function CollapsibleFeeCard({
 
 export default function SettingsPage() {
   const { admin } = useAdminSession()
+  const [savingIdentityProvider, setSavingIdentityProvider] = useState(false)
   const [activeTab, setActiveTab] = useState<(typeof tabs)[number]["id"]>("profile")
   const [collapsedFeeCards, setCollapsedFeeCards] = useState<FeeCardId[]>([])
 
@@ -700,6 +701,23 @@ export default function SettingsPage() {
       showToast("error", "Failed to update Call AI provider.")
     } finally {
       setSavingCallAiProvider(false)
+    }
+  }
+
+  async function selectIdentityProvider(provider: "DOJAH" | "FCMB") {
+      setSavingIdentityProvider(true)
+      try {
+        const response = await fetch("/api/admin/customers/system/config", {
+          method: "PATCH", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ features: { identityVerificationProvider: provider } }),
+        })
+        if (!response.ok) throw new Error("Provider setting could not be saved.")
+        setConfig((previous) => ({ ...previous, features: { ...previous?.features, identityVerificationProvider: provider } }))
+        showToast("success", `Identity verification switched to ${provider}.`)
+      } catch {
+        showToast("error", "Identity provider could not be changed.")
+      } finally {
+        setSavingIdentityProvider(false)
     }
   }
 
@@ -2706,6 +2724,16 @@ export default function SettingsPage() {
             </CollapsibleFeeCard>
             <CollapsibleFeeCard title="KYC tier limits" description="These limits apply immediately to wallet and savings enforcement." isExpanded={!collapsedFeeCards.includes("kyc-tiers")} onToggle={() => toggleFeeCard("kyc-tiers")}>
               <div className="space-y-4">
+                <label className="block text-sm font-semibold">Identity verification provider
+                  <select aria-label="Identity verification provider"
+                    value={String(config?.features?.identityVerificationProvider || "DOJAH")}
+                    disabled={savingIdentityProvider || !(admin?.role === "SUPER_ADMIN" || admin?.permissions.includes("*"))}
+                    onChange={(event) => { const provider = event.target.value; if (provider === "DOJAH" || provider === "FCMB") void selectIdentityProvider(provider) }}
+                    className="mt-2 block h-10 rounded-lg border border-[#d3dad7] bg-white px-3">
+                    <option value="DOJAH">Dojah</option><option value="FCMB">FCMB</option>
+                  </select>
+                </label>
+                <p className="text-xs text-[#7b8580]">Independent of the account issuer selected in Treasury &gt; Providers. Provider credentials determine sandbox/live mode. FCMB checks that await a callback or lack an identity portrait remain unverified.</p>
                 {(config?.tiers || []).map((tier) => {
                   const tierKey = `${tier.provider}-${tier.tierLevel}`
                   const draft = tierDrafts[tierKey]

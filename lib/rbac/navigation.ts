@@ -64,10 +64,11 @@ export const ADMIN_NAVIGATION: AdminNavigationGroup[] = [
   {
     label: "Operations",
     icon: BriefcaseBusiness,
-    permissions: ["users.manage", "operators.manage", "packages.manage", "bookings.manage", "journeys.manage"],
+    permissions: ["users.manage", "users.onboard", "operators.manage", "packages.manage", "bookings.manage", "journeys.manage"],
     mode: "any",
     items: [
       { label: "Customers", href: "/dashboard/customers", icon: Users, permissions: ["users.manage"], available: true },
+      { label: "Customer onboarding", href: "/dashboard/onboarding", icon: Users, permissions: ["users.onboard"], available: true },
       { label: "Partners", href: "/dashboard/operators", icon: BriefcaseBusiness, permissions: ["operators.manage"], available: true },
       { label: "Packages", href: "/dashboard/packages", icon: Package, permissions: ["packages.manage"], available: true },
       { label: "Bookings", href: "/dashboard/journeys", icon: Map, permissions: ["bookings.manage", "journeys.manage"], mode: "any", available: true },

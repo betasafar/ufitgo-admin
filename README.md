@@ -10,6 +10,82 @@ This repository is linked to a [v0](https://v0.app) project. You can continue de
 
 ## Getting Started
 
+### Assisted customer onboarding: Phase 5
+
+Operations > Customer onboarding requires `users.onboard`; Super Admin has
+existing wildcard access. The page scans the customer's app QR or accepts
+its 32-character code, then waits for customer approval. The customer can then
+start/resume a seven-day draft and verify/confirm identity privately in their
+app. Only the customer's separate private activation flow can create their
+account, credentials and eligible bank setup; staff cannot perform these actions.
+Super Admin selects Dojah or FCMB under Settings > Fees > KYC tier limits.
+This identity setting is independent of Treasury > Providers account-issuer
+routing (Providus, Paystack, FCMB). Assisted tiers/limits follow admin policy
+and adapter capabilities. Real sandbox accounts are marked as test setup,
+not live financial accounts. FCMB pending callbacks or missing portraits
+remain unverified; the flow never silently changes identity providers.
+
+The saved-draft list survives browser reload through the scoped server API
+and shows no customer details without active approved pairing. Name, optional
+email, unverified phone and location autosave after one second online.
+Saving indicators distinguish unsaved, saving and confirmed saved values.
+Conflicting versions stop autosave until explicit reload; edits made during
+saving are retained and saved against the next version. Save/close the current
+draft before pairing another customer. Unsaved edits warn on leaving.
+
+Duplicate-account/draft warnings do not merge accounts or verify phone
+ownership. Draft identity statuses are not registered-account KYC or tier
+activation. Actual activation progress distinguishes account created, private
+security configured and bank customer-action/pending/active/not-needed states.
+Access is checked every five seconds while visible; if it cannot be confirmed,
+details are hidden. Backend reads/writes always enforce current approval.
+After thirty-minute pairing expiry, the customer must pair again and resume
+the draft from their app. Previous staff lose access on reassignment.
+
+Apply all four pairing/draft/identity/activation migrations and deploy the User API and Admin API before
+enabling the server's `ENABLE_ASSISTED_ONBOARDING_PAIRING=true` flag in an
+isolated pilot. Rebuild mobile with `EXPO_PUBLIC_ENABLE_ASSISTED_ONBOARDING=true`.
+The admin route remains permission-visible when the server flag is off and
+surfaces the server's disabled error; it does not bypass the flag.
+
+Customer identity processing has a separate default-off
+`ENABLE_ASSISTED_ONBOARDING_IDENTITY` flag and requires configured live-check
+providers. The editor displays NIN/BVN status, safe verified names/DOB,
+mismatch warnings and customer-confirmed services. Verified names are
+read-only. Staff never enter identity numbers, capture biometrics, accept
+identity consent or confirm services for the customer. Mismatches block
+confirmation with no agent override or draft-resolution queue in this phase;
+the customer must resolve source records through support and withdraw/restart
+or cancel. Revoke/expiry/access failures also hide the identity readout.
+
+The agent workspace uses a three-step overview, a state-aware **Next step**
+card and compact identity statuses. QR scanning is the primary connection
+action; manual codes remain available. Saved drafts and privacy/pilot guidance
+use expandable sections. Errors, duplicate warnings and identity mismatches
+remain visible without expanding guidance. A confirmed draft is never labelled
+as an activated account.
+
+The confirmed draft's **Next step** asks the customer to activate privately.
+After atomic activation every basic-detail field is read-only and autosave is
+blocked server-side. Only safe account/security/bank progress is polled; no
+password, PIN, recovery answer or raw identity number reaches staff. Pending
+bank opening explicitly says to contact support and not create another account.
+The User API activation flag defaults off; real bank provisioning additionally
+depends on BaaS strict-provider readiness and current approved terms. There is
+no agent activation, credential reset or pending-bank override.
+
+Camera scanning requires HTTPS (or localhost) and camera permission. Frames
+are processed locally, not uploaded. Manual entry works without camera access.
+Scanning stops on Stop camera, tab hiding, claiming or leaving the page. Codes
+and customer tokens are not saved in browser storage. Reloading loses the
+staff page's session: the customer must reject/regenerate, or revoke/start
+again if already paired. Leaving the page does not revoke customer consent.
+
+Run `node --test tests/assisted-onboarding.test.cjs tests/assisted-draft.test.cjs` from this repository
+alongside the mobile checkout for UI, camera lifecycle, permission and
+mobile-generator-to-browser-decoder and draft-autosave regressions. See the User API README's
+pilot checklist before testing on real devices.
+
 ### Selected test-account cleanup
 
 Administration > Test account cleanup supports selecting existing customer

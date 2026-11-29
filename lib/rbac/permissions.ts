@@ -36,6 +36,12 @@ export interface RoleDefinition {
 
 export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   {
+    key: "users.onboard",
+    label: "Assist Customer Onboarding",
+    capability: "Can request customer-approved onboarding assistance; cannot set customer credentials or transact",
+    group: "Operations",
+  },
+  {
     key: "users.cleanup",
     label: "Clean Up Selected Test Accounts",
     capability: "Can clean eligible test accounts and exclude or restore confirmed test financial activity in reporting",
@@ -238,7 +244,7 @@ export const PERMISSION_GROUPS = {
     "secrets.view",
   ],
   Analytics: ["analytics.read"],
-  Operations: ["users.manage", "users.cleanup", "operators.manage", "packages.manage", "bookings.manage", "journeys.manage"],
+  Operations: ["users.manage", "users.cleanup", "users.onboard", "operators.manage", "packages.manage", "bookings.manage", "journeys.manage"],
   Finance: ["finance.summary.read", "payments.read", "settlements.manage", "commissions.manage", "reconciliation.manage"],
   Compliance: ["kyc.manage", "kyb.manage", "compliance.manage"],
   Support: ["leads.manage"],
