@@ -17,7 +17,9 @@ mobile signup entry remotely (`enableAssistedOnboarding` / release mode).
 Live adds the self/agent choice after Get Started; Off opens self-signup directly.
 Welcome remains unchanged. Changes reach the updated app on configuration refresh
 (startup, foreground return or active polling every 30 seconds), not a new release.
-Dev Only requires an existing signed-in tester account; use Live for a guest pilot.
+Dev Only is unavailable for agent signup because new customers are unauthenticated;
+use Live in an isolated pilot environment. Cached mobile visibility may remain until
+refresh, but the server checks the current setting before creating a new session.
 Backend pairing/identity/activation provisioning flags remain separate safeguards.
 
 Operations > Customer onboarding requires `users.onboard`; Super Admin has

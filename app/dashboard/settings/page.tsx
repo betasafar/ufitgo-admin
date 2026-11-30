@@ -185,7 +185,7 @@ const featureToggles: Array<{
   desc: string
   superAdminOnly?: boolean
 }> = [
-  { key: "enableAssistedOnboarding", label: "Register with an Agent", desc: "Keep Welcome unchanged. Get Started offers self-signup or agent registration when Live; Off goes directly to self-signup. Updates on the app's next configuration refresh. Requires the onboarding backend to be provisioned.", superAdminOnly: true },
+  { key: "enableAssistedOnboarding", label: "Register with an Agent", desc: "Get Started offers self-signup or agent registration when Live; Off goes directly to self-signup. Cached settings update on refresh. Dev Only is unavailable for unauthenticated signup. Requires the onboarding backend to be provisioned.", superAdminOnly: true },
   { key: "enableConciergeCalls", label: "In-App Concierge Voice Calls", desc: "Enable free in-app Agora voice calls between pilgrims and the admin Concierge Call Desk.", superAdminOnly: true },
   { key: "enablePilgrimFxAccount", badgeId: "fx", label: "Travel FX (SAR / USD Account & Cards)", desc: "Enable the Travel FX SAR / USD Virtual Account, 1-click Virtual Card, Physical Contactless Card ordering, and NFC Tap-to-Pay." },
   { key: "enablePilgrimFxConvertBack", label: "Allow Convert Back (SAR / USD → NGN)", desc: "Allow returning travellers to convert unspent SAR/USD back into their UfitFlex Naira balance. Keep OFF in Year 1 to lock in repeat trip retention." },
@@ -1595,7 +1595,7 @@ export default function SettingsPage() {
                               <button
                                 key={opt.id}
                                 type="button"
-                                disabled={savingFeature === feature.key || lockedForRole}
+                                disabled={savingFeature === feature.key || lockedForRole || (feature.key === "enableAssistedOnboarding" && opt.id === "beta")}
                                 onClick={() => void selectFeatureReleaseMode(feature.key, opt.id)}
                                 className={`rounded-md px-2 py-1.5 text-[11px] font-bold transition ${
                                   activeMode === opt.id
@@ -1612,7 +1612,9 @@ export default function SettingsPage() {
                             ))}
                           </div>
                           <p className="mt-1.5 text-[10px] text-[#7b8580]">
-                            {(
+                            {feature.key === "enableAssistedOnboarding" && activeMode === "beta"
+                              ? "Dev Only is unavailable for new customers. Select Live or Off."
+                              : (
                               {
                                 beta: "Visible ONLY when signed into a whitelisted Admin / Dev account. Hidden in Guest mode & from public users.",
                                 live: "Visible to all users on Production & Beta.",
