@@ -4,6 +4,13 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 
 interface Customer { id: string; email: string; firstName?: string | null; lastName?: string | null }
+interface LaunchInventory {
+  database: string
+  schema: string
+  scope: string
+  warning: string
+  tables: { table: string; count: string | null; note: string }[]
+}
 interface Preview {
   user: { id: string; email: string; name: string }
   counts: { table: string; count: number }[]
@@ -29,6 +36,13 @@ function customer(value: unknown): value is Customer {
   return record(value) && typeof value.id === "string" && typeof value.email === "string" &&
     (value.firstName == null || typeof value.firstName === "string") &&
     (value.lastName == null || typeof value.lastName === "string")
+}
+function launchInventory(value: unknown): value is LaunchInventory {
+  return record(value) && typeof value.database === "string" && typeof value.schema === "string" && typeof value.scope === "string" &&
+    typeof value.warning === "string" && Array.isArray(value.tables) &&
+    value.tables.every((item: unknown) => record(item) && typeof item.table === "string" &&
+      (item.count === null || (typeof item.count === "string" && /^\d+$/.test(item.count))) &&
+      typeof item.note === "string")
 }
 function customerList(value: unknown): value is { data: Customer[]; totalPages: number } {
   return record(value) && Array.isArray(value.data) && value.data.every(customer) &&
@@ -86,6 +100,7 @@ export function AccountCleanupPanel() {
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const [history, setHistory] = useState<Audit[]>([])
+  const [inventory, setInventory] = useState<LaunchInventory | null>(null)
 
   async function run(action: () => Promise<void>) {
     setBusy(true); setError(""); setNotice("")
@@ -106,6 +121,10 @@ export function AccountCleanupPanel() {
     setPreview(result)
   })
   const loadHistory = () => run(async () => setHistory(await request("account-cleanup/history", cleanupHistory)))
+  const loadInventory = () => run(async () => {
+    setInventory(null)
+    setInventory(await request("account-cleanup/launch-inventory", launchInventory, {}))
+  })
   const action: CleanupAction = preview?.financialReview.alreadyExcluded ? "restore_financials" :
     preview?.financialReview.hasFinancialHistory ? "exclude_test_financials" : "delete"
   const confirmationText = `${action === "delete" ? "DELETE" : action === "restore_financials" ? "RESTORE" : "EXCLUDE TEST"} ${preview?.user.email}`
@@ -127,6 +146,24 @@ export function AccountCleanupPanel() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Test account cleanup</h1>
+      <section className="rounded-lg border border-amber-300 bg-amber-50 p-4">
+        <h2 className="font-bold">Launch reset inventory</h2>
+        <p className="mt-2 text-sm">Super Admin can inspect table counts before a reset is designed. This is read-only: it does not identify test records, classify data for deletion, or reset the database.</p>
+        <Button type="button" className="mt-3" disabled={busy} onClick={() => void loadInventory()}>Review database inventory</Button>
+        {inventory && <div className="mt-4">
+          <p className="text-sm font-semibold">{inventory.scope} Database: {inventory.database}; schema: {inventory.schema}</p>
+          <p className="mt-2 text-sm">{inventory.warning}</p>
+          <p className="mt-2 text-sm">A reset button and force-delete option are not available until deletion and preservation rules are reviewed.</p>
+          <div className="mt-3 max-h-96 overflow-auto">
+            <table className="w-full text-left text-sm">
+              <thead><tr><th>Table</th><th>Rows</th><th>Review status</th></tr></thead>
+              <tbody>{inventory.tables.map((item) => <tr key={item.table}>
+                <td>{item.table}</td><td>{item.count ?? "Unavailable"}</td><td>{item.note}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+        </div>}
+      </section>
       <p className="text-sm text-gray-600">Select an existing customer you have identified as a test account. No prior test tag is required. Super Admin has automatic access; other staff need the cleanup permission. Only eligible local customer records can be deleted.</p>
       <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">Eligible accounts can be permanently deleted. Financial accounts use reporting exclusion instead: the ledger and money owed stay protected. Provider accounts, bookings, uploads and unsupported dependencies block deletion. Use a maintenance window and a verified backup for deletion. No external provider or other service database is wiped by this tool.</div>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-800">{error}</p>}

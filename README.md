@@ -27,6 +27,12 @@ removed by this UI cleanup.
 
 ### Selected test-account cleanup
 
+The **Launch reset inventory** button is a read-only count of tables in the
+current User API database schema, accessible to active Super Admins. It does
+not classify test data, examine external providers or other databases, or
+delete anything. There is no bulk reset or force-delete action yet; a reviewed
+deletion/preservation plan and reconciliation are required first.
+
 Administration > Test account cleanup supports selecting existing customer
 accounts without prior test tags. Super Admin is allowed automatically; other
 staff need `users.cleanup` (or the existing wildcard access). Preview is read-only

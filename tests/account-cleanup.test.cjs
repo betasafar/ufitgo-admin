@@ -50,6 +50,29 @@ function harness(blockers = [], respond = (_url, payload) => ({ ok: true, json: 
   }
 }
 
+test("launch inventory is read-only and shows unreviewed tables", async () => {
+  const h = harness([], (_url, _payload) => ({
+    ok: true,
+    json: async () => ({
+      database: "app", schema: "public", scope: "Current User API database schema only.",
+      warning: "No deletion plan is approved.",
+      tables: [
+        { table: "users", count: "3", note: "Not yet classified for reset." },
+        { table: "protected", count: null, note: "Row-level security: count requires review." },
+      ],
+    }),
+  }))
+  nodes(h.render()).find((node) => node.type === "button" && text(node) === "Review database inventory").props.onClick()
+  await h.flush()
+  const tree = h.render()
+  assert.match(text(tree), /No deletion plan is approved/)
+  assert.match(text(tree), /users 3 Not yet classified/)
+  assert.match(text(tree), /protected Unavailable Row-level security/)
+  assert.match(text(tree), /reset button and force-delete option are not available/)
+  assert.equal(h.calls[0].url, "/api/admin/account-cleanup/launch-inventory")
+  assert.deepEqual(h.calls[0].body, {})
+})
+
 test("selects existing untagged accounts, previews, then requires confirmation and reauthentication", async () => {
   const h = harness()
   let tree = h.render()
