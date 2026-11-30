@@ -189,45 +189,54 @@ export default function NotificationTemplatesPage() {
   const featureCount = templates.length - systemCount
 
   return (
-    <PermissionGate permissions={["marketing.manage"]} fallback={<p className="text-sm text-[#a43229]">You do not have permission to manage email templates.</p>}>
-      <div className="space-y-6">
-        <div className="flex flex-col justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#07845f] to-[#0c6b7e] p-6 text-white shadow-lg md:flex-row md:items-center">
+    <PermissionGate permissions={["marketing.manage"]} fallback={<p className="p-4 text-sm text-[#a43229] sm:p-6 lg:p-8">You do not have permission to manage email templates.</p>}>
+      <main className="min-w-0 p-4 sm:p-6 lg:p-8">
+      <div className="mx-auto max-w-[1500px] space-y-6">
+        <div className="flex flex-col justify-between gap-5 rounded-2xl bg-gradient-to-r from-[#07845f] to-[#0c6b7e] p-5 text-white shadow-lg sm:p-6 xl:flex-row xl:items-center">
           <div>
             <div className="flex items-center gap-2"><Mail className="size-6 text-[#ffcf4d]" /><h2 className="font-brand text-xl font-bold">Email templates & branding</h2></div>
-            <p className="mt-1 max-w-xl text-xs text-white/80">Manage uniform email designs across authentication, automated system updates, and marketing lead nurture campaigns.</p>
+            <p className="mt-1 max-w-xl text-sm text-white/80">Manage uniform email designs across authentication, automated system updates, and marketing lead nurture campaigns.</p>
           </div>
-          <Button onClick={openCreate} className="h-11 rounded-xl bg-[#ffcf4d] px-4 text-sm font-bold text-[#07845f] hover:bg-[#ffc22e]"><Plus className="size-4" /> Create new template</Button>
+          <Button onClick={openCreate} className="h-10 self-start bg-[#ffcf4d] px-4 text-[#24423a] hover:bg-[#f5bb2a] xl:self-auto"><Plus className="size-4" /> Create new template</Button>
         </div>
 
-        {error && <p role="alert" className="rounded-lg border border-[#f4c7c3] bg-[#fff4f2] px-4 py-3 text-sm text-[#9f261f]">{error}</p>}
+        {error && !(isCreateOpen || editingSlug) && <p role="alert" className="rounded-lg border border-[#f4c7c3] bg-[#fff4f2] px-4 py-3 text-sm text-[#9f261f]">{error}</p>}
         {notice && <p role="status" className="rounded-lg border border-[#cfeee0] bg-[#eaf9f3] px-4 py-3 text-sm text-[#0c6b50]">{notice}</p>}
 
-        <div className="flex flex-col items-center justify-between gap-4 rounded-xl border border-[#d9dfdc] bg-white p-4 shadow-sm sm:flex-row">
-          <div className="flex w-full items-center gap-2 sm:w-auto">
-            <button onClick={() => setActiveTab("all")} className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${activeTab === "all" ? "bg-[#07845f] text-white shadow-sm" : "text-[#68716d] hover:bg-[#f7faf9]"}`}>All templates ({templates.length})</button>
-            <button onClick={() => setActiveTab("system")} className={`flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold transition ${activeTab === "system" ? "bg-[#07845f] text-white shadow-sm" : "text-[#68716d] hover:bg-[#f7faf9]"}`}><ShieldAlert className="size-4 text-[#f1b34d]" /> System default ({systemCount})</button>
-            <button onClick={() => setActiveTab("feature")} className={`flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold transition ${activeTab === "feature" ? "bg-[#07845f] text-white shadow-sm" : "text-[#68716d] hover:bg-[#f7faf9]"}`}><Sparkles className="size-4 text-[#5aa9e6]" /> Feature & marketing ({featureCount})</button>
+        <div className="flex flex-col gap-4 rounded-xl border border-[#d9dfdc] bg-white p-5 shadow-sm xl:flex-row xl:items-end xl:justify-between">
+          <div className="min-w-0">
+            <p className="mb-1.5 text-sm font-medium text-[#36413d]">Category</p>
+            <div className="flex flex-wrap gap-2">
+            <button type="button" aria-pressed={activeTab === "all"} onClick={() => setActiveTab("all")} className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${activeTab === "all" ? "bg-[#07845f] text-white shadow-sm" : "text-[#68716d] hover:bg-[#f7faf9]"}`}>All templates ({templates.length})</button>
+            <button type="button" aria-pressed={activeTab === "system"} onClick={() => setActiveTab("system")} className={`flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold transition ${activeTab === "system" ? "bg-[#07845f] text-white shadow-sm" : "text-[#68716d] hover:bg-[#f7faf9]"}`}><ShieldAlert className="size-4 text-[#f1b34d]" /> System default ({systemCount})</button>
+            <button type="button" aria-pressed={activeTab === "feature"} onClick={() => setActiveTab("feature")} className={`flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold transition ${activeTab === "feature" ? "bg-[#07845f] text-white shadow-sm" : "text-[#68716d] hover:bg-[#f7faf9]"}`}><Sparkles className="size-4 text-[#5aa9e6]" /> Feature & marketing ({featureCount})</button>
+            </div>
           </div>
-          <div className="relative w-full sm:w-64">
+          <div className="w-full xl:max-w-xs">
+            <label htmlFor="template-search" className="mb-1.5 block text-sm font-medium text-[#36413d]">Search templates</label>
+            <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#9aa19e]" />
-            <Input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search by slug or subject..." className="h-11 bg-white pl-9" />
+            <Input id="template-search" type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search by slug or subject..." className="h-11 bg-white pl-9" />
+            </div>
           </div>
         </div>
 
         {templatesQuery.isLoading ? (
           <div className="rounded-xl border border-[#d9dfdc] bg-white py-16 text-center"><Loader2 className="mx-auto mb-3 size-8 animate-spin text-[#07845f]" /><p className="text-sm font-medium text-[#68716d]">Loading email templates...</p></div>
+        ) : templatesQuery.isError ? (
+          <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-[#f4c7c3] bg-[#fff4f2] px-5 py-4 text-sm text-[#9f261f]"><p>{templatesQuery.error.message}</p><Button variant="outline" onClick={() => templatesQuery.refetch()} disabled={templatesQuery.isFetching}>Retry</Button></div>
         ) : filteredTemplates.length === 0 ? (
           <div className="rounded-xl border border-[#d9dfdc] bg-white py-16 text-center"><FileText className="mx-auto mb-3 size-12 text-[#d9dfdc]" /><h3 className="text-base font-bold text-[#17201c]">No templates found</h3><p className="mt-1 text-xs text-[#68716d]">Try adjusting your search query or filter tab.</p></div>
         ) : (
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
             {filteredTemplates.map((tmpl) => {
               const isSystem = isSystemTemplate(tmpl)
               return (
-                <div key={tmpl.slug} className="flex flex-col justify-between rounded-2xl border border-[#d9dfdc] bg-white p-5 shadow-sm transition hover:shadow-md">
+                <div key={tmpl.slug} className="flex min-w-0 flex-col justify-between rounded-2xl border border-[#d9dfdc] bg-white p-5 shadow-sm transition hover:shadow-md">
                   <div>
-                    <div className="mb-3 flex items-center justify-between">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <span className={`rounded-full px-2.5 py-1 text-xs font-bold uppercase tracking-wider ${isSystem ? "border border-[#f1d9a8] bg-[#fff8e6] text-[#8a6500]" : "border border-[#cfeee0] bg-[#eaf9f3] text-[#0c6b50]"}`}>{isSystem ? "System default" : "Feature / marketing"}</span>
-                      <span className="font-mono text-xs font-medium text-[#9aa19e]">{tmpl.slug}</span>
+                      <span className="min-w-0 break-all font-mono text-xs font-medium text-[#9aa19e]">{tmpl.slug}</span>
                     </div>
                     <h3 className="mb-2 line-clamp-1 text-base font-bold text-[#17201c]">{tmpl.subject}</h3>
                     <div className="mb-4 rounded-lg border border-[#eef2f0] bg-[#f7faf9] p-3 font-mono text-xs text-[#68716d] line-clamp-3">
@@ -248,20 +257,21 @@ export default function NotificationTemplatesPage() {
 
         {(isCreateOpen || editingSlug) && (
           <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#17201c]/50 p-4 backdrop-blur-sm">
-            <div className="my-8 flex max-h-[90vh] w-full max-w-4xl flex-col rounded-2xl bg-white p-6 shadow-2xl">
-              <div className="mb-4 flex items-center justify-between border-b border-[#eef2f0] pb-4">
-                <div>
-                  <h3 className="text-lg font-bold text-[#17201c]">{editingSlug ? `Edit template: ${editingSlug}` : "Create new email template"}</h3>
+            <div className="my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-4xl min-w-0 flex-col rounded-2xl bg-white p-4 shadow-2xl sm:p-6">
+              <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-[#eef2f0] pb-4">
+                <div className="min-w-0">
+                  <h3 className="break-words text-lg font-bold text-[#17201c]">{editingSlug ? `Edit template: ${editingSlug}` : "Create new email template"}</h3>
                   <p className="text-xs text-[#68716d]">{form.category === "system" ? "System templates handle critical auth and verification flows." : "Feature templates power marketing, reminders, and user engagement."}</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button type="button" onClick={() => setPreviewMode("code")} className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${previewMode === "code" ? "bg-[#07845f] text-white" : "bg-[#f2f5f3] text-[#68716d]"}`}><Code className="size-3.5" /> HTML code</button>
                   <button type="button" onClick={() => setPreviewMode("preview")} className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${previewMode === "preview" ? "bg-[#07845f] text-white" : "bg-[#f2f5f3] text-[#68716d]"}`}><Eye className="size-3.5" /> Live preview</button>
                   <button onClick={closeModal} aria-label="Close" className="px-2 text-lg font-bold text-[#9aa19e] hover:text-[#68716d]"><X className="size-5" /></button>
                 </div>
               </div>
 
-              <form onSubmit={handleSave} className="flex-1 space-y-4 overflow-y-auto pr-1">
+              <form onSubmit={handleSave} className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+                {error && <p role="alert" className="rounded-lg border border-[#f4c7c3] bg-[#fff4f2] px-4 py-3 text-sm text-[#9f261f]">{error}</p>}
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                   <label className="block text-xs font-bold text-[#68716d]">Template slug (unique identifier) *
                     <Input disabled={!!editingSlug} value={form.slug} onChange={(event) => setForm((current) => ({ ...current, slug: event.target.value.toLowerCase().replace(/\s+/g, "_") }))} placeholder="e.g. lead_early_savings" className="mt-1 h-10 font-mono text-xs disabled:bg-[#f2f5f3]" required />
@@ -313,7 +323,7 @@ export default function NotificationTemplatesPage() {
                 </div>
                 {!editingSlug && <p className="text-xs text-[#68716d]">Save the template first to send a test email with its selected header.</p>}
 
-                <div className="flex justify-end gap-3 border-t border-[#eef2f0] pt-4">
+                <div className="flex flex-wrap justify-end gap-3 border-t border-[#eef2f0] pt-4">
                   <Button type="button" variant="outline" onClick={closeModal} className="h-10 rounded-lg">Cancel</Button>
                   <Button type="submit" disabled={saveMutation.isPending} className="h-10 rounded-lg bg-[#07845f] px-5 text-white hover:bg-[#066c4e]">{saveMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : editingSlug ? "Save changes" : "Create template"}</Button>
                 </div>
@@ -322,6 +332,7 @@ export default function NotificationTemplatesPage() {
           </div>
         )}
       </div>
+      </main>
     </PermissionGate>
   )
 }

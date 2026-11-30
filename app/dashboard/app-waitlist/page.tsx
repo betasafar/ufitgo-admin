@@ -59,32 +59,42 @@ export default function AppWaitlistPage() {
     setPage(1)
   }
 
-  if (!allowed) return <p role="alert" className="text-sm text-[#a43229]">You do not have permission to view the app waitlist.</p>
+  if (!allowed) return <p role="alert" className="p-4 text-sm text-[#a43229] sm:p-6 lg:p-8">You do not have permission to view the app waitlist.</p>
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#07845f] to-[#0c6b7e] p-6 text-white shadow-lg sm:flex-row sm:items-center">
+    <main className="min-w-0 p-4 sm:p-6 lg:p-8">
+    <div className="mx-auto max-w-[1500px] space-y-6">
+      <div className="flex flex-col justify-between gap-5 rounded-2xl bg-gradient-to-r from-[#07845f] to-[#0c6b7e] p-5 text-white shadow-lg sm:p-6 xl:flex-row xl:items-center">
         <div>
           <div className="flex items-center gap-2"><Users className="size-6 text-[#ffcf4d]" /><h2 className="font-brand text-xl font-bold">App launch waitlist</h2></div>
           <p className="mt-1 text-sm text-white/80">People who signed up on the website for UfitGo app-launch updates.</p>
         </div>
-        <Button variant="outline" onClick={() => query.refetch()} disabled={query.isFetching} className="border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white">
+        <Button variant="outline" onClick={() => query.refetch()} disabled={query.isFetching} className="h-10 self-start border-white/40 bg-transparent px-4 text-white hover:bg-white/10 hover:text-white xl:self-auto">
           <RefreshCw className={`size-4 ${query.isFetching ? "animate-spin" : ""}`} /> Refresh
         </Button>
       </div>
 
-      <div className="flex flex-col gap-4 rounded-xl border border-[#d9dfdc] bg-white p-4 sm:flex-row">
-        <form onSubmit={handleSearch} className="flex flex-1 gap-2">
-          <Input aria-label="Search waitlist by email" type="search" maxLength={254} placeholder="Search by email" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} />
-          <Button type="submit" className="bg-[#07845f] text-white hover:bg-[#0c6b50]"><Search className="size-4" /> Search</Button>
-        </form>
-        <div className="flex items-center gap-2 sm:w-64">
-          <span className="text-sm text-[#68716d]">Status</span>
-          <AppSelect
-            value={status}
-            onValueChange={(value) => { setStatus(value); setPage(1) }}
-            options={[{ value: "all", label: "All subscribers" }, { value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }]}
-          />
+      <div className="rounded-xl border border-[#d9dfdc] bg-white p-5 shadow-sm">
+        <div className="mb-4"><h3 className="text-base font-bold text-[#36413d]">Find subscribers</h3><p className="mt-1 text-sm text-[#68716d]">Search or filter app launch signups.</p></div>
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(170px,220px)] sm:items-end">
+          <form onSubmit={handleSearch} className="min-w-0">
+            <label htmlFor="app-waitlist-search" className="mb-1.5 block text-sm font-medium text-[#36413d]">Email</label>
+            <div className="flex min-w-0 gap-2">
+              <Input id="app-waitlist-search" type="search" maxLength={254} placeholder="Search by email" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} className="h-11" />
+              <Button type="submit" className="h-11 bg-[#07845f] px-4 text-white hover:bg-[#0c6b50]"><Search className="size-4" /> Search</Button>
+            </div>
+          </form>
+          <div className="min-w-0">
+            <span className="mb-1.5 block text-sm font-medium text-[#36413d]">Status</span>
+            <AppSelect
+              aria-label="Filter by status"
+              showOptionLabel
+              className="data-[size=default]:h-11"
+              value={status}
+              onValueChange={(value) => { setStatus(value); setPage(1) }}
+              options={[{ value: "all", label: "All subscribers" }, { value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }]}
+            />
+          </div>
         </div>
       </div>
 
@@ -129,5 +139,6 @@ export default function AppWaitlistPage() {
         </div>
       )}
     </div>
+    </main>
   )
 }
