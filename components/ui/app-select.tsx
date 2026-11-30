@@ -15,21 +15,24 @@ interface AppSelectProps {
   icon?: ReactNode
   containerClassName?: string
   disabled?: boolean
+  "aria-label"?: string
+  showOptionLabel?: boolean
 }
 
 // Wraps the base-ui Select primitives with the app's filter-input look, replacing native <select> elements
 // (which render an unstyled OS popup) with a themed, checkmark-driven dropdown.
-export function AppSelect({ value, onValueChange, options, placeholder, className, icon, containerClassName, disabled }: AppSelectProps) {
+export function AppSelect({ value, onValueChange, options, placeholder, className, icon, containerClassName, disabled, "aria-label": ariaLabel, showOptionLabel }: AppSelectProps) {
   const trigger = (
     <SelectTrigger
       disabled={disabled}
+      aria-label={ariaLabel}
       className={cn(
         "h-11 w-full justify-between rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 text-sm font-medium text-[#36413d] outline-none transition-colors data-[popup-open]:border-[#0d7d5f] focus-visible:border-[#0d7d5f] focus-visible:ring-0",
         icon && "pl-10",
         className,
       )}
     >
-      <SelectValue placeholder={placeholder} />
+      <SelectValue placeholder={placeholder}>{showOptionLabel ? options.find((option) => option.value === value)?.label : undefined}</SelectValue>
     </SelectTrigger>
   )
 
