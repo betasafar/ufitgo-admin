@@ -37,8 +37,8 @@ export interface RoleDefinition {
 export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   {
     key: "users.onboard",
-    label: "Assist Customer Onboarding",
-    capability: "Can request customer-approved onboarding assistance; cannot set customer credentials or transact",
+    label: "Customer Onboarding",
+    capability: "Can invite customers to register; cannot set customer credentials or transact",
     group: "Operations",
   },
   {
