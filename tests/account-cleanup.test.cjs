@@ -36,7 +36,7 @@ function harness(blockers = [], respond = (_url, payload) => ({ ok: true, json: 
   new Function("module", "exports", "require", "fetch", "React", code)(module, module.exports, (name) => mocks[name], async (url, options) => {
     calls.push({ url, body: options.body && JSON.parse(options.body) })
     const payload = url.includes("/preview")
-      ? { user: { ...customer, name: "Test" }, counts: [{ table: "users", count: 1 }], blockers, previewToken: "signed-preview",
+      ? { user: { ...customer, name: "Test" }, counts: [{ table: "users", count: 1 }], blockers, reviewedBlockers: [], previewToken: "signed-preview",
         financialReview: { alreadyExcluded: false, hasFinancialHistory: false, revenueToExclude: 0, bookingCollectionsToExclude: 0 } }
       : url.includes("/execute") ? { success: true, auditId: "audit-id", action: options.body ? JSON.parse(options.body).action : "delete" }
         : url.includes("/history") ? []
@@ -113,6 +113,30 @@ test("blocked accounts have no delete form", async () => {
   assert.match(text(tree), /Account deletion blocked/)
   assert.match(text(tree), /financial history/)
   assert.equal(nodes(tree).filter((node) => node.type === "input" && node.props.type === "password").length, 0)
+})
+
+test("reviewed traveler deletion requires an explicit checkbox", async () => {
+  const h = harness([], (url, payload) => ({
+    ok: true, json: async () => url.includes("/preview") ? { ...payload, reviewedBlockers: ["travelers: unlinked traveler records require explicit reviewed deletion."] } : payload,
+  }))
+  nodes(h.render()).find((node) => node.type === "form").props.onSubmit({ preventDefault() {} })
+  await h.flush()
+  nodes(h.render()).find((node) => node.type === "button" && text(node) === "Preview cleanup").props.onClick()
+  await h.flush()
+  let tree = h.render()
+  assert.match(text(tree), /Super Admin only/)
+  nodes(tree).find((node) => node.type === "textarea").props.onChange({ target: { value: "Verified launch test account" } })
+  nodes(tree).find((node) => node.type === "input" && node.props.autoComplete === "off").props.onChange({ target: { value: "DELETE test@example.invalid" } })
+  nodes(tree).find((node) => node.type === "input" && node.props.type === "password").props.onChange({ target: { value: "admin-password" } })
+  nodes(tree).filter((node) => node.type === "input" && node.props.type === "checkbox")[1].props.onChange({ target: { checked: true } })
+  tree = h.render()
+  assert.equal(nodes(tree).find((node) => node.type === "button" && text(node) === "Permanently delete selected account").props.disabled, true)
+  nodes(tree).filter((node) => node.type === "input" && node.props.type === "checkbox")[0].props.onChange({ target: { checked: true } })
+  tree = h.render()
+  assert.equal(nodes(tree).find((node) => node.type === "button" && text(node) === "Permanently delete selected account").props.disabled, false)
+  nodes(tree).filter((node) => node.type === "form")[1].props.onSubmit({ preventDefault() {} })
+  await h.flush()
+  assert.equal(h.calls.at(-1).body.includeReviewedTravelers, true)
 })
 
 test("form submission cannot bypass the required confirmations", async () => {

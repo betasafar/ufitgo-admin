@@ -39,8 +39,9 @@ staff need `users.cleanup` (or the existing wildcard access). Preview is read-on
 and expires after five minutes. Execution requires an exact email confirmation,
 a reason, a verified-backup acknowledgment, and the acting admin's password.
 
-The user API discovers local user-ID/email dependencies and PostgreSQL foreign
-keys, then deletes only reviewed eligible tables in one transaction with its
+The user API discovers local user-ID/email dependencies, PostgreSQL foreign
+keys, and selected known booking/traveler links without foreign keys, then
+deletes only reviewed eligible tables in one transaction with its
 audit entry. Empty wallets without a provider account can be removed. Financial
 history, verified identity, provider accounts, bookings, files, shared rows,
 unknown tables, row-level security, custom triggers, inheritance, composite foreign keys and
@@ -55,6 +56,12 @@ after commit. Failures roll back. References stored only in unlinked JSON or
 other services require a separate inventory and reviewed cleanup. Successful
 audit history retains actor ID, customer UUID, an email hash, reason and deleted
 counts, not customer secrets.
+
+An active Super Admin may explicitly include an unlinked traveler record with
+no NIN-slip file, booking association, document, or known shared traveler
+reference. This is not a general force-delete option. Booking-linked travelers,
+bookings and financial/provider records remain blocked; this does not release
+package slots or remove external records.
 
 Deploy the user API migration `AddAccountCleanupAudit1795100000000` and user API,
 then admin API, then this frontend. If an execution response is interrupted,

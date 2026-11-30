@@ -15,6 +15,7 @@ interface Preview {
   user: { id: string; email: string; name: string }
   counts: { table: string; count: number }[]
   blockers: string[]
+  reviewedBlockers: string[]
   previewToken: string
   financialReview: {
     alreadyExcluded: boolean
@@ -57,6 +58,7 @@ function cleanupPreview(value: unknown): value is Preview {
     typeof value.financialReview.revenueToExclude === "number" && Number.isFinite(value.financialReview.revenueToExclude) &&
     typeof value.financialReview.bookingCollectionsToExclude === "number" && Number.isFinite(value.financialReview.bookingCollectionsToExclude) &&
     Array.isArray(value.blockers) && value.blockers.every((item) => typeof item === "string") &&
+    Array.isArray(value.reviewedBlockers) && value.reviewedBlockers.every((item) => typeof item === "string") &&
     Array.isArray(value.counts) && value.counts.every((item: unknown) => record(item) &&
       typeof item.table === "string" && typeof item.count === "number" && Number.isInteger(item.count) && item.count > 0)
 }
@@ -96,6 +98,7 @@ export function AccountCleanupPanel() {
   const [confirmation, setConfirmation] = useState("")
   const [password, setPassword] = useState("")
   const [backupConfirmed, setBackupConfirmed] = useState(false)
+  const [includeReviewedTravelers, setIncludeReviewedTravelers] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
@@ -115,7 +118,7 @@ export function AccountCleanupPanel() {
     setCustomers(result.data); setPage(nextPage); setTotalPages(result.totalPages)
   })
   const select = (customer: Customer) => run(async () => {
-    setPreview(null); setConfirmation(""); setReason(""); setBackupConfirmed(false)
+    setPreview(null); setConfirmation(""); setReason(""); setBackupConfirmed(false); setIncludeReviewedTravelers(false)
     const result = await request(`account-cleanup/${customer.id}/preview`, cleanupPreview, {})
     if (result.user.id !== customer.id) throw new Error("Preview does not match the selected customer. Nothing was deleted.")
     setPreview(result)
@@ -129,11 +132,13 @@ export function AccountCleanupPanel() {
     preview?.financialReview.hasFinancialHistory ? "exclude_test_financials" : "delete"
   const confirmationText = `${action === "delete" ? "DELETE" : action === "restore_financials" ? "RESTORE" : "EXCLUDE TEST"} ${preview?.user.email}`
   const canExecute = !busy && preview !== null && (action !== "delete" || preview.blockers.length === 0) && backupConfirmed &&
+    (action !== "delete" || preview.reviewedBlockers.length === 0 || includeReviewedTravelers) &&
     confirmation === confirmationText && reason.trim().length >= 10 && reason.trim().length <= 500 && password.length > 0
   const execute = () => run(async () => {
     if (!canExecute || !preview) throw new Error("Complete the required confirmation, reason, backup acknowledgment and administrator password first.")
     const result = await request(`account-cleanup/${preview.user.id}/execute`, cleanupResult, {
       previewToken: preview.previewToken, reason, confirmation, password, action,
+      ...(action === "delete" && includeReviewedTravelers ? { includeReviewedTravelers: true } : {}),
     })
     if (result.action !== action) throw new Error("Unexpected cleanup result. Check audit history before retrying.")
     if (action === "delete") setCustomers((current) => current.filter((customer) => customer.id !== preview.user.id))
@@ -165,7 +170,7 @@ export function AccountCleanupPanel() {
         </div>}
       </section>
       <p className="text-sm text-gray-600">Select an existing customer you have identified as a test account. No prior test tag is required. Super Admin has automatic access; other staff need the cleanup permission. Only eligible local customer records can be deleted.</p>
-      <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">Eligible accounts can be permanently deleted. Financial accounts use reporting exclusion instead: the ledger and money owed stay protected. Provider accounts, bookings, uploads and unsupported dependencies block deletion. Use a maintenance window and a verified backup for deletion. No external provider or other service database is wiped by this tool.</div>
+      <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">Eligible accounts can be permanently deleted. Financial accounts use reporting exclusion instead: the ledger and money owed stay protected. Provider accounts, bookings, uploads and unsupported dependencies block deletion. A Super Admin can opt in to delete reviewed unlinked traveler records. Use a maintenance window and a verified backup for deletion. No external provider or other service database is wiped by this tool.</div>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-800">{error}</p>}
       {notice && <p role="status" className="rounded-lg bg-green-50 p-4 text-green-800">{notice}</p>}
       <form onSubmit={(event) => { event.preventDefault(); void find() }} className="flex gap-3">
@@ -189,6 +194,11 @@ export function AccountCleanupPanel() {
           {preview.blockers.length > 0 && (
             <div role="alert" className="rounded-lg bg-red-50 p-4"><h3 className="font-bold">Account deletion blocked. Nothing will be deleted.</h3><ul className="list-disc pl-5">{preview.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul></div>
           )}
+          {preview.reviewedBlockers.length > 0 && <div className="rounded-lg bg-amber-50 p-4">
+            <h3 className="font-bold">Reviewed optional records</h3>
+            <ul className="list-disc pl-5">{preview.reviewedBlockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul>
+            {action === "delete" && preview.blockers.length === 0 && <label className="mt-2 flex gap-2"><input type="checkbox" checked={includeReviewedTravelers} onChange={(event) => setIncludeReviewedTravelers(event.target.checked)} />Include these reviewed unlinked traveler records (Super Admin only)</label>}
+          </div>}
           {action !== "delete" && <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm">
             <h3 className="font-bold">{action === "restore_financials" ? "Already excluded as test data" : "Recommended: exclude test activity, keep the ledger"}</h3>
             <p>Earned revenue removed from production reporting: NGN {preview.financialReview.revenueToExclude.toLocaleString("en-NG")}. Booking collections excluded: NGN {preview.financialReview.bookingCollectionsToExclude.toLocaleString("en-NG")} (separate metric, not added to earned revenue).</p>
