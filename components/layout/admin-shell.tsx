@@ -156,6 +156,7 @@ function UserMenu() {
           <Link href="/dashboard/sessions" className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-[#42504a] hover:bg-[#edf3f0]"><LockKeyhole className="size-4" /> Active sessions</Link>
           {can(["settings.manage"]) && <Link href="/dashboard/admins" className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-[#42504a] hover:bg-[#edf3f0]"><ShieldCheck className="size-4" /> Platform admins</Link>}
           {can(["settings.manage"]) && <Link href="/dashboard/settings" className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-[#42504a] hover:bg-[#edf3f0]"><Settings className="size-4" /> Settings</Link>}
+          {can(["settlements.manage"]) && <Link href="/dashboard/settlement-policy" className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-semibold text-[#42504a] hover:bg-[#edf3f0]"><ShieldCheck className="size-4" /> Settlement policy</Link>}
         </div>
         <button type="button" onClick={() => void logout()} className="flex h-10 w-full items-center gap-3 rounded-lg border-t border-[#edf1ef] px-3 text-sm font-semibold text-[#a43229] hover:bg-[#fff3f1]"><LogOut className="size-4" /> Sign out</button>
       </div>

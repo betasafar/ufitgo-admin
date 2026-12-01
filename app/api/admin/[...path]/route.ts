@@ -83,6 +83,8 @@ async function handler(request: NextRequest, context: RouteContext) {
       headers: {
         "Content-Type": upstream.headers.get("content-type") || "application/json",
         "Cache-Control": "no-store",
+        ...(upstream.headers.get("content-disposition") ? { "Content-Disposition": upstream.headers.get("content-disposition")! } : {}),
+        "X-Content-Type-Options": "nosniff",
       },
     })
     if (refreshed) setAuthCookies(response, refreshed.result, refreshed.refreshToken)

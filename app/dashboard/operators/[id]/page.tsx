@@ -32,6 +32,7 @@ import {
 } from "lucide-react"
 import { OperatorReviewsAdminPanel } from "@/components/calls/operator-reviews-admin-panel"
 import { OperatorDocumentContacts } from "@/components/operators/operator-document-contacts"
+import { ReviewOnboardingEvidence } from "../_components/review-onboarding-evidence"
 
 type PackageRecord = {
   id?: string | number
@@ -721,6 +722,7 @@ export default function OperatorDetailPage() {
                     : "Secondary: Direct Bank"}
                 </span>
               </div>
+              <p className="mt-2 text-xs text-[#68716d]">This legacy operator setting applies only when no central settlement policy is active.</p>
 
               <div className="mt-3 space-y-3 text-xs text-[#68716d]">
                 <div className="rounded-xl border border-[#e5ede8] bg-[#f9fbfa] p-3">
@@ -1041,7 +1043,7 @@ export default function OperatorDetailPage() {
 
           <div className="mt-8 rounded-2xl border border-[#edf1ef] bg-[#fafcfa] p-5">
             <div className="flex items-center justify-between gap-3">
-              <h4 className="font-brand text-lg font-bold text-[#17201c]">Submitted partner documents</h4>
+              <h4 className="font-brand text-lg font-bold text-[#17201c]">Legacy partner documents</h4>
               <span className="rounded-full bg-[#eaf9f3] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#0d7d5f]">{submittedDocuments.length} files</span>
             </div>
 
@@ -1072,6 +1074,7 @@ export default function OperatorDetailPage() {
               })}
             </div>
           </div>
+          {operator.verificationStatus === "under_review" && operator.id && <ReviewOnboardingEvidence operatorId={String(operator.id)} />}
         </section>
       )}
 

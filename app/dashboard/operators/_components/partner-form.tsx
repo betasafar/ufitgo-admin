@@ -4,8 +4,10 @@ import Link from "next/link"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, Loader2, Save, UserPlus } from "lucide-react"
+import { DraftDocuments } from "./draft-documents"
+import { DraftSettlement } from "./draft-settlement"
 
-type PartnerFormProps = { operatorId?: string }
+type PartnerFormProps = { operatorId?: string; draftId?: string }
 
 type PartnerFormState = {
   partnerType: string
@@ -77,7 +79,7 @@ const initialForm: PartnerFormState = {
   supported_currencies: "USD, SAR",
   stock_status: "In Stock",
   google_maps_url: "",
-  cbn_license_verified: true,
+  cbn_license_verified: false,
   is_premium_partner: false,
 }
 
@@ -93,15 +95,28 @@ function textValue(value: unknown) {
   return value === undefined || value === null ? "" : String(value)
 }
 
-export function PartnerForm({ operatorId }: PartnerFormProps) {
+export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
   const router = useRouter()
   const isEdit = Boolean(operatorId)
   const [form, setForm] = useState<PartnerFormState>(initialForm)
-  const [loading, setLoading] = useState(isEdit)
+  const [loading, setLoading] = useState(isEdit || Boolean(draftId))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
+  const [version, setVersion] = useState<number | null>(null)
 
   useEffect(() => {
+    if (draftId) {
+      fetch(`/api/admin/operator-onboarding-drafts/${encodeURIComponent(draftId)}`, { cache: "no-store" })
+        .then(async (response) => {
+          const result = await response.json()
+          if (!response.ok) throw new Error(result?.message || "Unable to load draft")
+          setForm({ ...initialForm, ...result.draft, directorNin: "" })
+          setVersion(result.version)
+        })
+        .catch((requestError) => setError(requestError instanceof Error ? requestError.message : "Unable to load draft"))
+        .finally(() => setLoading(false))
+      return
+    }
     if (!operatorId) return
 
     fetch(`/api/admin/operator-auth/operators/${operatorId}/dossier`, { cache: "no-store" })
@@ -149,7 +164,7 @@ export function PartnerForm({ operatorId }: PartnerFormProps) {
       })
       .catch((requestError) => setError(requestError instanceof Error ? requestError.message : "Unable to load partner."))
       .finally(() => setLoading(false))
-  }, [operatorId])
+  }, [operatorId, draftId])
 
   const updateField = <K extends keyof PartnerFormState>(field: K, value: PartnerFormState[K]) => setForm((current) => ({ ...current, [field]: value }))
   const inputClass = "mt-1.5 h-11 w-full rounded-lg border border-[#d3dad7] bg-white px-3 text-sm text-[#17201c] outline-none transition focus:border-[#07845f]"
@@ -158,6 +173,26 @@ export function PartnerForm({ operatorId }: PartnerFormProps) {
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError("")
+    if (!isEdit) {
+      setSaving(true)
+      try {
+        const { directorNin, ...draft } = form
+        const response = await fetch(draftId ? `/api/admin/operator-onboarding-drafts/${encodeURIComponent(draftId)}` : "/api/admin/operator-onboarding-drafts", {
+          method: draftId ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(draftId ? { version, draft } : { draft }),
+        })
+        const result = await response.json()
+        if (!response.ok) throw new Error(result?.message || "Unable to save draft")
+        router.push("/dashboard/operators/drafts")
+        router.refresh()
+      } catch (requestError) {
+        setError(requestError instanceof Error ? requestError.message : "Unable to save draft.")
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
     if (!form.companyName.trim() || !form.email.trim() || !form.phone.trim()) {
       setError("Company name, email, and phone are required.")
       return
@@ -179,8 +214,8 @@ export function PartnerForm({ operatorId }: PartnerFormProps) {
 
     setSaving(true)
     try {
-      const response = await fetch(isEdit ? `/api/admin/operator-auth/users/${operatorId}` : "/api/admin/operator-auth/onboard", {
-        method: isEdit ? "PUT" : "POST",
+      const response = await fetch(`/api/admin/operator-auth/users/${operatorId}`, {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       })
@@ -205,11 +240,11 @@ export function PartnerForm({ operatorId }: PartnerFormProps) {
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex items-start gap-4">
           <Link href={isEdit ? `/dashboard/operators/${operatorId}` : "/dashboard/operators"} className="mt-1 inline-flex size-10 items-center justify-center rounded-lg border border-[#d9dfdc] bg-white text-[#35443e] hover:bg-[#edf3f0]"><ArrowLeft className="size-4" /></Link>
-          <div><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#07845f]">Partner management</p><h1 className="mt-2 font-brand text-3xl font-bold text-[#17201c]">{isEdit ? "Edit partner" : "Add partner"}</h1><p className="mt-2 text-sm text-[#68716d]">{isEdit ? "Update the partner profile and owner contact details." : "Create the business profile and send the owner a secure password-setup link."}</p></div>
+          <div><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#07845f]">Partner management</p><h1 className="mt-2 font-brand text-3xl font-bold text-[#17201c]">{isEdit ? "Edit partner" : draftId ? "Continue partner draft" : "New partner draft"}</h1><p className="mt-2 text-sm text-[#68716d]">{isEdit ? "Update the partner profile and owner contact details." : "Save incomplete details and return later. This does not create an account or submit the application."}</p></div>
         </div>
       </header>
 
-      <form onSubmit={submit} className="space-y-6">
+      <form onSubmit={submit} noValidate={!isEdit} className="space-y-6">
         {error && <div className="rounded-lg border border-[#f4d0ca] bg-[#fff0ee] px-4 py-3 text-sm text-[#a43229]">{error}</div>}
         <section className="rounded-xl border border-[#dbe2de] bg-white p-5 sm:p-6"><h2 className="font-brand text-xl font-bold text-[#17201c]">Business profile</h2><div className="mt-5 grid gap-4 md:grid-cols-2">
           <label className={labelClass}>Partner type<select value={form.partnerType} onChange={(event) => updateField("partnerType", event.target.value)} className={inputClass}>{partnerTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
@@ -229,11 +264,11 @@ export function PartnerForm({ operatorId }: PartnerFormProps) {
           <label className={labelClass}>Director name<input value={form.directorName} onChange={(event) => updateField("directorName", event.target.value)} className={inputClass} /></label>
           <label className={labelClass}>Director phone<input type="tel" value={form.directorPhone} onChange={(event) => updateField("directorPhone", event.target.value)} className={inputClass} /></label>
           <label className={labelClass}>Director WhatsApp<input type="tel" value={form.directorWhatsApp} onChange={(event) => updateField("directorWhatsApp", event.target.value)} className={inputClass} /></label>
-          <label className={`${labelClass} md:col-span-2`}>Director NIN<input value={form.directorNin} onChange={(event) => updateField("directorNin", event.target.value)} className={inputClass} /></label>
+          {isEdit && <label className={`${labelClass} md:col-span-2`}>Director NIN<input value={form.directorNin} onChange={(event) => updateField("directorNin", event.target.value)} className={inputClass} /></label>}
         </div></section>
 
         <section className="rounded-xl border border-[#dbe2de] bg-white p-5 sm:p-6"><h2 className="font-brand text-xl font-bold text-[#17201c]">Partner-specific details</h2><div className="mt-5 grid gap-4 md:grid-cols-2">
-          {form.partnerType === "tour-operator" && <><label className={labelClass}>NAHCON licence<input value={form.nahconLicense} onChange={(event) => updateField("nahconLicense", event.target.value)} className={inputClass} /></label><label className={labelClass}>Capacity<input value={form.capacity} onChange={(event) => updateField("capacity", event.target.value)} className={inputClass} /></label></>}
+          {form.partnerType === "tour-operator"&& <><label className={labelClass}>NAHCON licence<input value={form.nahconLicense} onChange={(event) => updateField("nahconLicense", event.target.value)} className={inputClass} /></label><label className={labelClass}>Capacity<input value={form.capacity} onChange={(event) => updateField("capacity", event.target.value)} className={inputClass} /></label></>}
           {form.partnerType === "transport" && <><label className={labelClass}>Transport registration<input value={form.transportReg} onChange={(event) => updateField("transportReg", event.target.value)} className={inputClass} /></label><label className={labelClass}>Fleet size<input value={form.fleetSize} onChange={(event) => updateField("fleetSize", event.target.value)} className={inputClass} /></label></>}
           {form.partnerType === "sim-seller" && <><label className={labelClass}>Telecom permit<input value={form.telecomPermit} onChange={(event) => updateField("telecomPermit", event.target.value)} className={inputClass} /></label><label className={labelClass}>Supported networks<input value={form.supportedNetworks} onChange={(event) => updateField("supportedNetworks", event.target.value)} className={inputClass} /></label></>}
           {form.partnerType === "tour-guide" && <><label className={labelClass}>Languages<input value={form.guideLanguages} onChange={(event) => updateField("guideLanguages", event.target.value)} className={inputClass} /></label><label className={labelClass}>Experience<input value={form.guideExperience} onChange={(event) => updateField("guideExperience", event.target.value)} className={inputClass} /></label><label className={`${labelClass} md:col-span-2`}>Expertise<input value={form.guideExpertise} onChange={(event) => updateField("guideExpertise", event.target.value)} placeholder="Separate areas with commas" className={inputClass} /></label></>}
@@ -297,8 +332,10 @@ export function PartnerForm({ operatorId }: PartnerFormProps) {
           )}
         </div></section>
 
-        <div className="flex flex-wrap justify-end gap-3"><Link href={isEdit ? `/dashboard/operators/${operatorId}` : "/dashboard/operators"} className="rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">Cancel</Link><button disabled={saving} type="submit" className="inline-flex items-center gap-2 rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{saving ? <Loader2 className="size-4 animate-spin" /> : isEdit ? <Save className="size-4" /> : <UserPlus className="size-4" />}{saving ? "Saving…" : isEdit ? "Save changes" : "Create partner"}</button></div>
+        <div className="flex flex-wrap justify-end gap-3"><Link href={isEdit ? `/dashboard/operators/${operatorId}` : "/dashboard/operators/drafts"} className="rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">Cancel</Link><button disabled={saving || (!isEdit && Boolean(draftId) && version === null)} type="submit" className="inline-flex items-center gap-2 rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{saving ? <Loader2 className="size-4 animate-spin" /> : isEdit ? <Save className="size-4" /> : <UserPlus className="size-4" />}{saving ? "Saving…" : isEdit ? "Save changes" : "Save draft"}</button></div>
       </form>
+      {draftId && version !== null && <DraftDocuments draftId={draftId} />}
+      {draftId && version !== null && <DraftSettlement draftId={draftId} />}
     </main>
   )
 }

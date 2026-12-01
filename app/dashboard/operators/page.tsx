@@ -217,9 +217,10 @@ export default function OperatorsPage() {
           <button type="button" onClick={() => void refetch()} className="inline-flex items-center justify-center rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">
             Refresh
           </button>
+          <Link href="/dashboard/operators/drafts" className="inline-flex items-center justify-center rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">Partner drafts</Link>
           <Link href="/dashboard/operators/create" className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#056b4d]">
             <Plus className="size-4" />
-            Add partner
+            New partner draft
           </Link>
         </div>
       </header>

@@ -15,6 +15,7 @@ import {
   UserRound,
 } from "lucide-react"
 import { useAdminSession } from "@/components/auth/session-provider"
+import { SettlementPolicyPanel } from "@/components/admin/settlement-policy-panel"
 
 type IntelligenceConfig = {
   finderMode?: "disabled" | "free" | "paid"
@@ -209,7 +210,7 @@ const featureToggles: Array<{
   { key: "enableWalletCheckout", label: "UfitFlex Balance & Providus Direct Transfer (#1 Checkout)", desc: "Place UfitFlex Balance & Providus Bank Transfer as Option #1 on all booking and installment checkouts (₦0 PSP cost to UfitGo)." },
   { key: "enablePaystack", label: "Paystack", desc: "Allow package payments through Paystack, including cards, bank transfer, and USSD." },
   { key: "enableOpay", label: "OPay", desc: "Allow package payments through OPay." },
-  { key: "enablePayForMe", label: "Pay for Me", desc: "Allow customers to request a payment link for another person to pay for their booking." },
+  { key: "enablePayForMe", label: "Pay for Me", desc: "Allow customers to request a payment link for another person. The mobile app also requires Paystack to be enabled." },
 ]
 
 const DEFAULT_TOOLKIT_PRIORITY_ORDER = ["savings", "fx", "calculator", "readiness", "passport", "docs", "ziyarah"] as const
@@ -330,7 +331,7 @@ function CollapsibleFeeCard({
 }
 
 export default function SettingsPage() {
-  const { admin } = useAdminSession()
+  const { admin, can } = useAdminSession()
   const [savingIdentityProvider, setSavingIdentityProvider] = useState(false)
   const [activeTab, setActiveTab] = useState<(typeof tabs)[number]["id"]>("profile")
   const [collapsedFeeCards, setCollapsedFeeCards] = useState<FeeCardId[]>([])
@@ -560,21 +561,18 @@ export default function SettingsPage() {
     const currentCampaignId = String(
       config?.features?.festivalCampaignId || "ramadan-heritage-v1"
     )
-    const extraPayload: Record<string, string | boolean | string[]> =
-      key === "enablePilgrimFxAccount"
-        ? { pilgrimFxReleaseMode: nextMode }
-        : key === "enableFestivalMode"
-          ? {
-              festivalReleaseMode: nextMode,
-              festivalCampaignId:
-                nextMode !== "disabled"
-                  ? currentCampaignId
-                  : currentCampaignId,
-              festivalSeasonName: String(
-                config?.features?.festivalSeasonName || "Ramadan & Arabian Heritage"
-              ),
-            }
-          : {}
+    let extraPayload: Record<string, string | boolean | string[]> = {}
+    if (key === "enablePilgrimFxAccount") {
+      extraPayload = { pilgrimFxReleaseMode: nextMode }
+    } else if (key === "enableFestivalMode") {
+      extraPayload = {
+        festivalReleaseMode: nextMode,
+        festivalCampaignId: currentCampaignId,
+        festivalSeasonName: String(
+          config?.features?.festivalSeasonName || "Ramadan & Arabian Heritage"
+        ),
+      }
+    }
     try {
       const response = await fetch("/api/admin/customers/system/config", {
         method: "PATCH",
@@ -601,12 +599,12 @@ export default function SettingsPage() {
         key === "enableFestivalMode"
           ? "Festival Mode (Ramadan / Arabian Heritage)"
           : featureToggles.find((f) => f.key === key)?.label || key
-      const modeLabel =
-        nextMode === "live"
-          ? "LIVE for all users"
-          : nextMode === "beta"
-            ? "DEV ONLY (visible only when signed into an admin/tester account)"
-            : "OFF for everyone"
+      let modeLabel = "OFF for everyone"
+      if (nextMode === "live") {
+        modeLabel = "LIVE for all users"
+      } else if (nextMode === "beta") {
+        modeLabel = "DEV ONLY (visible only when signed into an admin/tester account)"
+      }
       showToast("success", `${label} is now ${modeLabel}.`)
     } catch {
       showToast("error", "Failed to update feature release mode.")
@@ -942,7 +940,7 @@ export default function SettingsPage() {
           },
         }),
       })
-      if (!response.ok) throw new Error()
+      if (!response.ok) throw new Error("Failed to save the UfitFlex withdrawal rules.")
       setConfig((previous) => ({
         ...previous,
         fees: {
@@ -991,7 +989,7 @@ export default function SettingsPage() {
           },
         }),
       })
-      if (!response.ok) throw new Error()
+      if (!response.ok) throw new Error("Failed to save the WeFitSave configuration.")
       setConfig((previous) => ({
         ...previous,
         fees: {
@@ -1062,7 +1060,7 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ savingsConfig: { intelligence: value } }),
       })
-      if (!response.ok) throw new Error()
+      if (!response.ok) throw new Error("Failed to save Intelligence settings.")
       setConfig((previous) => ({ ...previous, savingsConfig: { ...previous?.savingsConfig, intelligence: value } }))
       setIntelligenceDraft(null)
       showToast("success", "Intelligence settings saved.")
@@ -1086,7 +1084,8 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ savingsConfig: { hajjSeasonCampaign: { ...value, seasonLabel: value.seasonLabel.trim() } } }),
       })
-      if (!response.ok) throw new Error()
+     
+      if (!response.ok) throw new Error("Failed to save the Hajj season campaign.")
       const savedValue = { ...value, seasonLabel: value.seasonLabel.trim() }
       setConfig((previous) => ({ ...previous, savingsConfig: { ...previous?.savingsConfig, hajjSeasonCampaign: savedValue } }))
       setCampaignDraft(null)
@@ -1123,7 +1122,8 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ savingsConfig: { halalLock: value } }),
       })
-      if (!response.ok) throw new Error()
+      // if (!response.ok) throw new Error()
+      if (!response.ok) throw new Error("Failed to save Halal Lock configuration.")
       setConfig((previous) => ({ ...previous, savingsConfig: { ...previous?.savingsConfig, halalLock: value } }))
       setHalalLockDraft(null)
       showToast("success", "Halal Lock configuration saved.")
@@ -1163,7 +1163,8 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ savingsConfig: { pilgrimFx: value } }),
       })
-      if (!response.ok) throw new Error()
+      // if (!response.ok) throw new Error()
+      if (!response.ok) throw new Error("Failed to save Pilgrim FX & Card pricing.")
       setConfig((previous) => ({ ...previous, savingsConfig: { ...previous?.savingsConfig, pilgrimFx: value } }))
       setPilgrimFxDraft(null)
       showToast("success", "Pilgrim FX & Card pricing saved.")
@@ -1184,7 +1185,8 @@ export default function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ value, description: "Official UfitGo WhatsApp support number for inquiries." }),
       })
-      if (!response.ok) throw new Error()
+      // if (!response.ok) throw new Error()
+      if (!response.ok) throw new Error("Failed to update support number.")
       showToast("success", "Support number updated.")
       void loadPlatformSettings()
     } catch {
@@ -1315,6 +1317,8 @@ export default function SettingsPage() {
           {toast.text}
         </div>
       )}
+
+      {can(["settlements.manage"]) && <SettlementPolicyPanel />}
 
       <div className="border-b border-[#d9dfdc]">
         <nav className="flex gap-1 overflow-x-auto">
