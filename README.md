@@ -277,3 +277,14 @@ To learn more, take a look at the following resources:
 - [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
 - [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
 - [v0 Documentation](https://v0.app/docs) - learn about v0 and how to use it.
+## Treasury diagnostics
+
+The Float & Revenue page keeps provider snapshots and three ledger totals visible.
+Balance verification details, ledger breakdowns, settlement settings and savings
+records are collapsed by default; expand their labelled sections for drilldown.
+Sandbox/live badges and the withdrawal restriction remain visible at all times.
+
+The Treasury Float page writes a redacted diagnostic summary to the browser
+developer console when reconciliation loads. Look for `[TreasuryFloat]`; it
+includes the admin API HTTP status and per-provider availability/diagnostic
+codes, but not balances, customer records, provider response bodies or secrets.

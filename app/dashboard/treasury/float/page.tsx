@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { ChevronDown, ChevronUp, Database, Target, Users } from "lucide-react"
+import { ChevronDown, ChevronUp, Target, Users } from "lucide-react"
 import { TreasurySubnav } from "@/components/treasury/treasury-subnav"
 
 type UfitSaveRecord = {
@@ -70,6 +70,7 @@ type TreasuryReconciliation = {
     pools: {
       provider: "providus" | "paystack"
       status: "observed" | "sandbox_only" | "unavailable"
+      diagnostic?: { code: string; message: string }
       evidence: {
         environment: "live" | "sandbox"
         currency: "NGN"
@@ -115,6 +116,16 @@ function formatKobo(kobo: string) {
   return `₦${BigInt(digits.slice(0, -2)).toLocaleString("en-NG")}.${digits.slice(-2)}`
 }
 
+function formatAmount(amount: number | undefined) {
+  return amount === undefined ? "—" : `₦${amount.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+function formatObservedAt(value: string) {
+  return new Date(value).toLocaleString("en-GB", {
+    day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos",
+  })
+}
+
 export default function TreasuryFloatPage() {
   const [treasury, setTreasury] = useState<TreasuryReconciliation | null>(null)
   const [subaccountBankCode, setSubaccountBankCode] = useState("101")
@@ -132,16 +143,47 @@ export default function TreasuryFloatPage() {
     setLoading(true)
     setTreasury(null)
     setError("")
+    let responseStatus: number | null = null
+    let diagnosticStage = "request"
     try {
       const treasuryResponse = await fetch("/api/admin/fcmb-diagnostics/treasury-reconciliation", {
         cache: "no-store",
       })
+      responseStatus = treasuryResponse.status
+      diagnosticStage = "response"
       const treasuryPayload = await treasuryResponse.json().catch(() => null)
       if (!treasuryResponse.ok || !treasuryPayload?.customerLiability) throw new Error(treasuryPayload?.message || "Unable to load treasury reconciliation.")
+      const providers = (treasuryPayload.poolBacking?.pools ?? []).map(
+        ({ provider, status, diagnostic }: NonNullable<TreasuryReconciliation["poolBacking"]>["pools"][number]) => ({
+          provider,
+          status,
+          diagnosticCode: diagnostic?.code ?? null,
+        }),
+      )
+      console.info("[TreasuryFloat] Reconciliation loaded", {
+        httpStatus: responseStatus,
+        generatedAt: treasuryPayload.generatedAt,
+        poolBackingStatus: treasuryPayload.poolBacking?.status ?? "missing",
+        withdrawalsEnabled: treasuryPayload.poolBacking?.withdrawalsEnabled ?? false,
+        providers,
+      })
+      for (const pool of providers) {
+        if (pool.status === "unavailable") {
+          console.warn("[TreasuryFloat] Provider balance unavailable", {
+            provider: pool.provider,
+            diagnosticCode: pool.diagnosticCode ?? "diagnostic_missing",
+          })
+        }
+      }
       setTreasury(treasuryPayload)
     } catch (err) {
       setTreasury(null)
       setError(err instanceof Error ? err.message : "Unable to load treasury float reconciliation.")
+      console.error("[TreasuryFloat] Reconciliation request failed", {
+        stage: diagnosticStage,
+        httpStatus: responseStatus,
+        errorType: err instanceof Error ? err.name : "UnknownError",
+      })
     } finally {
       setLoading(false)
     }
@@ -189,8 +231,8 @@ export default function TreasuryFloatPage() {
   return (
     <div className="space-y-6 p-5 sm:p-8">
       <TreasurySubnav
-        title="Float & Revenue Separation"
-        subtitle="Track customer custodial float (Bucket A) vs. UfitGo earned revenue (Bucket B) and configure automated Paystack revenue subaccounts."
+        title="Float & Revenue"
+        subtitle="Provider balances, ledger totals and reconciliation."
         loading={loading}
         onRefresh={() => void load()}
       />
@@ -205,21 +247,14 @@ export default function TreasuryFloatPage() {
           {error}
         </div>
       )}
-      {treasury?.testDataPolicy && <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm">
-        <strong>{treasury.testDataPolicy.excludedAccounts} test accounts excluded from earned revenue.</strong>{" "}
-        {treasury.testDataPolicy.note}{" "}
-        <Link className="underline" href="/dashboard/account-cleanup">Review test accounts</Link>
-      </div>}
-
-      <section aria-label="Provider cash and backing verification" className="rounded-xl border border-amber-200 bg-amber-50 p-5">
-        <h2 className="font-bold">Pool backing: verification incomplete</h2>
-        <p className="mt-1 text-sm">
-          Operator withdrawals remain disabled. These are separate cash snapshots, not reconciled
-          customer ownership, operator entitlement or an amount available to withdraw.
+      <section aria-label="Provider balances" className="rounded-xl border border-[#d7e2dc] bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-bold">Provider balances</h2>
+          <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">Withdrawals disabled</span>
+        </div>
+        <p className="mt-1 text-sm text-[#63736b]">
+          Cash snapshots only. Ownership and backing are not reconciled.
         </p>
-        <Link href="/dashboard/treasury/opening-review" className="mt-3 inline-block text-sm font-semibold underline">
-          Reconcile statements and review opening allocations
-        </Link>
         {!treasury?.poolBacking ? (
           <p role="status" className="mt-3 text-sm">
             {loading ? "Checking provider cash..." : "Provider evidence is unavailable. Do not treat unknown cash as zero or as verified backing."}
@@ -228,64 +263,79 @@ export default function TreasuryFloatPage() {
           <>
             <div className="mt-4 grid gap-3 md:grid-cols-2">
               {treasury.poolBacking.pools.map((pool) => (
-                <div key={pool.provider} className="rounded-lg border border-amber-200 bg-white p-4">
-                  <h3 className="font-bold">{pool.provider === "providus" ? "Providus merchant wallet" : "Paystack transfer balance"}</h3>
+                <div key={pool.provider} className="min-w-0 rounded-lg border border-[#e5ede8] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">{pool.provider === "providus" ? "Providus merchant wallet" : "Paystack transfer balance"}</h3>
+                    {pool.evidence && (
+                      <span className="rounded-full bg-[#f4f8f6] px-2 py-0.5 text-xs text-[#5c6d64]">
+                        {pool.evidence.environment === "sandbox" ? "Sandbox · test funds" : "Live · unreconciled"}
+                      </span>
+                    )}
+                  </div>
                   {pool.evidence ? (
                     <>
-                      <p className="mt-1 text-sm font-semibold">
-                        {pool.status === "sandbox_only" ? "Sandbox only - not real funds" : "Live API observation - not reconciled"}
+                      <p className="mt-3 break-words text-2xl font-bold tabular-nums">
+                        {formatKobo(pool.evidence.availableKobo)}
                       </p>
-                      <dl className="mt-2 text-sm">
-                        <div>Reported available cash: <strong>{formatKobo(pool.evidence.availableKobo)}</strong></div>
-                        {pool.evidence.bookedKobo !== undefined && (
-                          <div>Reported booked cash: <strong>{formatKobo(pool.evidence.bookedKobo)}</strong></div>
-                        )}
-                        <div>Observed at: <time dateTime={pool.evidence.observedAt}>{pool.evidence.observedAt}</time></div>
-                      </dl>
-                      <p className="mt-2 text-xs">Snapshot only; refresh before reviewing. No funds are reserved by this read.</p>
+                      <p className="mt-1 text-xs text-[#63736b]">
+                        Available · <time dateTime={pool.evidence.observedAt} title={pool.evidence.observedAt}>
+                          {formatObservedAt(pool.evidence.observedAt)} WAT
+                        </time>
+                      </p>
                     </>
-                  ) : <p role="status" className="mt-2 text-sm">Balance unavailable - provider cash could not be verified.</p>}
+                  ) : (
+                    <div role="status" className="mt-2 text-sm">
+                      <p className="font-semibold text-amber-800">Balance unavailable</p>
+                      {pool.diagnostic && (
+                        <p className="mt-1 text-xs text-[#63736b]">{pool.diagnostic.message}</p>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
-            <ul className="mt-3 list-disc space-y-1 pl-5 text-xs">
-              {treasury.poolBacking.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
-            </ul>
+            <details className="mt-4 border-t border-[#e5ede8] pt-3 text-xs text-[#63736b]">
+              <summary className="cursor-pointer font-semibold text-[#204236]">Balance details &amp; verification</summary>
+              <p className="mt-3">Backing verification incomplete. No funds are reserved by these reads.</p>
+              {treasury.poolBacking.pools.map((pool) => (
+                <div key={pool.provider} className="mt-2 break-words">
+                  <strong className="capitalize">{pool.provider}</strong>
+                  {pool.evidence?.bookedKobo !== undefined && <> · Booked: {formatKobo(pool.evidence.bookedKobo)}</>}
+                  {pool.evidence && <> · Observed: {pool.evidence.observedAt}</>}
+                  {pool.diagnostic && <> · {pool.diagnostic.code}</>}
+                </div>
+              ))}
+              <ul className="mt-3 list-disc space-y-1 pl-5">
+                {treasury.poolBacking.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
+              </ul>
+            </details>
           </>
         )}
+        <Link href="/dashboard/treasury/opening-review" className="mt-4 inline-block text-sm font-semibold text-[#07845f] hover:underline">
+          Review reconciliation →
+        </Link>
       </section>
 
       <section className="rounded-xl border border-[#d7e2dc] bg-white p-5 shadow-[0_10px_30px_rgba(20,55,40,0.06)]">
-        <div className="flex flex-col gap-3 border-b border-[#e5ede8] pb-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-[#07845f]">
-              <Database className="size-4" /> Providus Settlement &amp; Paystack Treasury Separation
-            </div>
-            <h2 className="mt-1 text-lg font-bold">
-              Customer Custodial Float vs. UfitGo Earned Revenue
-            </h2>
-            <p className="mt-0.5 text-xs text-[#63736b]">
-              {treasury?.paystackSettlement?.settlementBankNote ||
-                "Ledger figures are not proof of cash backing. Verify settlement destinations and protect customer and operator liabilities, holds and fees before any revenue sweep."}
-            </p>
-          </div>
-        </div>
+        <h2 className="font-bold">Ledger overview</h2>
+        <p className="mt-1 text-sm text-[#63736b]">Amounts recorded internally, not confirmed bank cash.</p>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-3">
-          {/* Bucket A: Customer Custodial Liability */}
-          <div className="rounded-xl border border-[#f5d0a9] bg-[#fffaf3] p-4">
+          <div className="min-w-0 rounded-lg border border-[#e5ede8] p-4">
             <div className="flex items-center justify-between">
-              <span className="rounded-full bg-[#fef3c7] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#b45309]">
-                Bucket A · Customer Float (Do Not Spend)
+              <span className="text-sm font-semibold text-[#204236]">
+                Owed to customers
               </span>
             </div>
             <div className="mt-3 text-2xl font-extrabold text-[#78350f]">
-              ₦{Number(treasury?.customerLiability?.totalCustomerLiability ?? 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}
+              {formatAmount(treasury?.customerLiability?.totalCustomerLiability)}
             </div>
             <p className="mt-1 text-xs text-[#92400e]">
-              100% customer-owned funds sitting in your Providus/Paystack settlement pool:
+              Protected customer balances · do not spend
             </p>
-            <div className="mt-3 space-y-1.5 border-t border-[#fde68a] pt-2.5 text-xs text-[#78350f]">
+            <details className="mt-3 text-xs text-[#63736b]">
+              <summary className="cursor-pointer font-semibold">View breakdown</summary>
+              <div className="mt-3 space-y-2">
               <div className="flex justify-between">
                 <span>UfitFlex Balances ({treasury?.customerLiability?.ufitFlex?.fundedWalletsCount ?? 0} active):</span>
                 <strong>₦{Number(treasury?.customerLiability?.ufitFlex?.balance ?? 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}</strong>
@@ -298,23 +348,25 @@ export default function TreasuryFloatPage() {
                 <span>WefitSave Group Pools ({treasury?.customerLiability?.wefitSave?.activeMembersCount ?? 0} savers):</span>
                 <strong>₦{Number(treasury?.customerLiability?.wefitSave?.balance ?? 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}</strong>
               </div>
-            </div>
+              </div>
+            </details>
           </div>
 
-          {/* Bucket B: UfitGo Earned Revenue */}
-          <div className="rounded-xl border border-[#a9e6ca] bg-[#f4fbf7] p-4">
+          <div className="min-w-0 rounded-lg border border-[#e5ede8] p-4">
             <div className="flex items-center justify-between">
-              <span className="rounded-full bg-[#dcfce7] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#15803d]">
-                Bucket B · UfitGo Earned Revenue (Safe to Sweep)
+              <span className="text-sm font-semibold text-[#204236]">
+                Recorded revenue
               </span>
             </div>
             <div className="mt-3 text-2xl font-extrabold text-[#065f46]">
-              ₦{Number(treasury?.ufitgoRevenue?.totalUfitgoEarnedRevenue ?? 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}
+              {formatAmount(treasury?.ufitgoRevenue?.totalUfitgoEarnedRevenue)}
             </div>
             <p className="mt-1 text-xs text-[#166534]">
-              Unlocked UfitGo revenue earned from fees, commissions &amp; passes:
+              Not cleared to sweep
             </p>
-            <div className="mt-3 space-y-1.5 border-t border-[#bbf7d0] pt-2.5 text-xs text-[#065f46]">
+            <details className="mt-3 text-xs text-[#63736b]">
+              <summary className="cursor-pointer font-semibold">View breakdown</summary>
+              <div className="mt-3 space-y-2">
               <div className="flex justify-between">
                 <span>UfitSave Break/Cash-Out Fees ({treasury?.platformFeePolicy?.percent ?? 0.9}%):</span>
                 <strong>₦{Number(treasury?.ufitgoRevenue?.ufitSaveBreakFeeRevenue ?? 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}</strong>
@@ -335,14 +387,33 @@ export default function TreasuryFloatPage() {
                 <span>Open Slot Pass &amp; Intelligence Sales:</span>
                 <strong>₦{Number(treasury?.ufitgoRevenue?.intelligencePassRevenue ?? 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}</strong>
               </div>
-            </div>
+              </div>
+            </details>
           </div>
 
-          {/* Bucket C: Automated Paystack Corporate Revenue Subaccount */}
-          <div className="rounded-xl border border-[#d7e2dc] bg-[#f9fbfa] p-4">
+          <div className="min-w-0 rounded-lg border border-[#e5ede8] p-4">
+            <h3 className="text-sm font-semibold text-[#204236]">Owed to operators</h3>
+            <p className="mt-3 text-2xl font-extrabold text-[#204236]">{formatAmount(treasury?.operatorEscrow?.totalOperatorPayable)}</p>
+            <p className="mt-1 text-xs text-[#63736b]">Recorded payable · withdrawals disabled</p>
+          </div>
+        </div>
+      </section>
+
+      <details className="rounded-xl border border-[#d7e2dc] bg-white p-5">
+        <summary className="cursor-pointer font-semibold">Settlement &amp; revenue settings</summary>
+        <div className="mt-4 space-y-4 text-sm">
+          <p className="text-xs text-[#63736b]">{treasury?.paystackSettlement?.settlementBankNote ||
+            "Verify settlement destinations and protect customer and operator liabilities before any revenue sweep."}</p>
+          {treasury?.testDataPolicy && (
+            <div className="text-xs text-[#63736b]">
+              <p>{treasury.testDataPolicy.excludedAccounts} test accounts excluded from earned revenue. {treasury.testDataPolicy.note}</p>
+              <Link className="mt-2 inline-block font-semibold text-[#07845f] hover:underline" href="/dashboard/account-cleanup">Review test accounts</Link>
+            </div>
+          )}
+          <div className="rounded-lg border border-[#e5ede8] p-4">
             <div className="flex items-center justify-between">
               <span className="rounded-full bg-[#e5ede8] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#204236]">
-                Auto-Split Revenue Subaccount
+                Revenue subaccount
               </span>
               {(treasury?.paystackSettlement?.revenueSubaccountCode || createdSubaccountCode) && (
                 <span className="rounded-md bg-[#07845f] px-2 py-0.5 font-mono text-[11px] font-bold text-white">
@@ -379,13 +450,13 @@ export default function TreasuryFloatPage() {
                   className="col-span-2 h-9 rounded-lg border border-[#c9d8d0] bg-white px-3 text-xs font-semibold"
                 />
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
                 <input
                   type="text"
                   placeholder="Account Name (e.g. UfitGo Corporate Revenue)"
                   value={subaccountBusinessName}
                   onChange={(e) => setSubaccountBusinessName(e.target.value)}
-                  className="h-9 flex-1 rounded-lg border border-[#c9d8d0] bg-white px-3 text-xs"
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-[#c9d8d0] bg-white px-3 text-xs"
                 />
                 <button
                   type="button"
@@ -399,21 +470,18 @@ export default function TreasuryFloatPage() {
             </div>
           </div>
         </div>
-      </section>
+      </details>
 
-      {/* UfitSave & WefitSave Live Records Explorer */}
-      <section className="rounded-xl border border-[#d7e2dc] bg-white p-5 shadow-[0_10px_30px_rgba(20,55,40,0.06)]">
+      <details className="rounded-xl border border-[#d7e2dc] bg-white p-5">
+        <summary className="cursor-pointer font-semibold">
+          Savings records <span className="ml-2 text-xs font-normal text-[#63736b]">
+            {treasury ? `${treasury.wefitSaveRecords?.groups?.length ?? 0} groups · ${treasury.ufitSaveRecords?.length ?? 0} personal plans` : "Unavailable"}
+          </span>
+        </summary>
+        <div className="mt-4">
         <div className="flex flex-col gap-3 border-b border-[#e5ede8] pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-[#07845f]">
-              <Users className="size-4" /> Savings Plans &amp; Group Pools Explorer
-            </div>
-            <h2 className="mt-1 text-lg font-bold text-[#18241f]">
-              WefitSave Group Pools &amp; UfitSave Personal Plans
-            </h2>
-            <p className="mt-0.5 text-xs text-[#63736b]">
-              Inspect every active group pool, invite code, member approval status, individual sub-ledger balance, and personal UfitSave goal.
-            </p>
+            <h2 className="text-sm font-semibold text-[#18241f]">Members, goals &amp; transactions</h2>
           </div>
 
           <div className="inline-flex rounded-lg border border-[#c9d8d0] bg-[#f4f8f6] p-1">
@@ -688,7 +756,8 @@ export default function TreasuryFloatPage() {
             </div>
           </div>
         )}
-      </section>
+        </div>
+      </details>
     </div>
   )
 }
