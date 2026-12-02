@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { OnboardingInput, SearchableSelect } from "@/components/admin/onboarding-controls"
 
 type Candidate = { accountName: string; bankCode: string; accountNumber: string; status: string }
 type Bank = { code: string; name: string }
@@ -70,7 +71,7 @@ export function DraftSettlement({ draftId }: { draftId: string }) {
       if (!response.ok) throw new Error(result?.message || "Unable to resolve settlement account")
       setCandidate(result)
       setPreview(null)
-      setNotice("Account saved and awaiting review. This does not enable withdrawals.")
+      setNotice("Bank account saved to the draft. It still needs approval before payouts can be made.")
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to resolve settlement account")
       setPreview(null); setPreviewError("Check the account name again before saving.")
@@ -78,24 +79,19 @@ export function DraftSettlement({ draftId }: { draftId: string }) {
   }
 
   return <section className="space-y-4 rounded-xl border border-[#dbe2de] bg-white p-5 sm:p-6">
-    <h2 className="text-xl font-bold">Nigerian settlement account</h2>
-    <p className="text-sm text-gray-600">Confirm that the resolved account name matches the legal business name. Resolution is not approval.</p>
+    <h2 className="text-xl font-bold">Business bank account (Nigeria)</h2>
+    <p className="text-sm text-gray-600">Choose a bank and enter the 10-digit account number. Check that the account name matches the registered business before saving. Saving an account does not approve it for payouts.</p>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     {notice && <p role="status" className="text-sm text-green-700">{notice}</p>}
     {candidate && <p className="text-sm">Current: {candidate.accountName} · {candidate.bankCode} · ••••••{candidate.accountNumber.slice(-4)} · {candidate.status.replaceAll("_", " ")}</p>}
-    <label className="block text-sm">Bank
-      <select className="mt-1 block w-full rounded border p-2" value={bankCode} disabled={loading || !banks.length} onChange={(event) => setBankCode(event.target.value)}>
-        <option value="">Select a bank</option>{banks.map((bank) => <option key={bank.code} value={bank.code}>{bank.name}</option>)}
-      </select>
-    </label>
+    <SearchableSelect label="Bank" value={bankCode} disabled={loading || !banks.length} onChange={setBankCode}
+      options={[{ value: "", label: "Select a bank" }, ...banks.map((bank) => ({ value: bank.code, label: bank.name }))]} />
     {bankError && <p role="alert" className="text-sm text-red-700">{bankError} <button type="button" className="underline" onClick={() => setBankRetry((n) => n + 1)}>Retry</button></p>}
-    <label className="block text-sm">Account number
-      <input className="mt-1 block w-full rounded border p-2" value={accountNumber} disabled={loading} inputMode="numeric" maxLength={10} onChange={(event) => setAccountNumber(event.target.value.replace(/\D/g, "").slice(0, 10))} />
-    </label>
+    <OnboardingInput label="Account number" value={accountNumber} disabled={loading} inputMode="numeric" maxLength={10} onChange={(event) => setAccountNumber(event.target.value.replace(/\D/g, "").slice(0, 10))} />
     {previewLoading && <p role="status" className="text-sm">Checking account name...</p>}
     {preview && preview.bankCode === bankCode && preview.accountNumber === accountNumber && <p role="status" className="text-sm font-semibold">Account name: {preview.accountName}</p>}
     {previewError && <p role="alert" className="text-sm text-red-700">{previewError} <button type="button" className="underline" onClick={() => setPreviewRetry((n) => n + 1)}>Retry</button></p>}
     <button type="button" disabled={loading || previewLoading || !preview || preview.bankCode !== bankCode || preview.accountNumber !== accountNumber}
-      onClick={() => void resolve()} className="rounded border px-3 py-2 text-sm disabled:opacity-50">Save settlement account</button>
+      onClick={() => void resolve()} className="rounded-lg bg-[#07845f] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Save bank account</button>
   </section>
 }
