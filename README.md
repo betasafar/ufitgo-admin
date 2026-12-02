@@ -10,6 +10,33 @@ This repository is linked to a [v0](https://v0.app) project. You can continue de
 
 ## Getting Started
 
+### Admin-assisted partner onboarding
+
+The partner create/draft form mirrors the operator portal's country/state
+search, region-aware address suggestions, Nigerian business type and numeric
+registration number, Hajj/Umrah multi-selection, separate director names,
+contact person and country-aware phone limits. Nigerian tour operators can
+record their own or a principal's NAHCON licence number and expiry date.
+Licence/partnership uploads are optional; expired dates warn but can be saved.
+Staff must independently verify authorisation and affiliation before approval.
+
+Supporting documents use a custom accessible picker and labelled categories.
+The Nigerian business-bank selector is searchable and requires checking the
+resolved account name before saving. Evidence and bank records remain private
+draft data; none of these actions submit, approve or enable payouts.
+
+Incomplete drafts and legacy names/descriptions remain saveable. Hidden
+direct/affiliate values are retained. Unlike self-service onboarding, staff
+still need an editable account email. Existing partner-profile editing keeps
+its established payload contract, and FX-specific fields remain available.
+
+Deploy the Operator API draft-validation update and Admin API address proxy
+before this frontend. The proxy uses `USER_API_URL` (default
+`https://api.ufitgo.ng`) and requires `operators.manage`. These JSONB draft
+field additions require no database migration. Address outages allow manual
+entry. Run focused UI regressions with
+`node --test tests/operator-onboarding.test.cjs`.
+
 ### Customer onboarding
 
 Operations > Customer onboarding requires `users.onboard` (or Super Admin

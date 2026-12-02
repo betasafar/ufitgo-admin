@@ -226,3 +226,50 @@ test("document panel explains optional affiliate evidence and blocks empty uploa
   assert.equal(nodes(tree).find((node) => node.type === "button" && text(node) === "Upload document").props.disabled, true)
   h.dispose()
 })
+
+test("document upload freezes controls, retains failed selection and resets only after success", async () => {
+  let finish
+  const h = harness("app/dashboard/operators/_components/draft-documents.tsx", "DraftDocuments",
+    { draftId: "draft-1" }, async (_, options) => options?.method === "POST" ?
+      new Promise((resolve) => { finish = resolve }) : { ok: true, json: async () => [] })
+  h.render(); await settle()
+  let tree = h.render()
+  const picker = () => nodes(tree).find((node) => node.props.onChange && "file" in node.props)
+  const file = new File(["%PDF-test"], "certificate.pdf", { type: "application/pdf" })
+  picker().props.onChange(file)
+  tree = h.render()
+  const originalKey = picker().key
+  nodes(tree).find((node) => node.type === "button" && text(node) === "Upload document").props.onClick()
+  tree = h.render()
+  assert.equal(picker().props.disabled, true)
+  assert.equal(field(tree, "Document type").props.disabled, true)
+  finish({ ok: false, json: async () => ({ message: "Upload rejected" }) })
+  await settle(); tree = h.render()
+  assert.equal(picker().props.file, file)
+  assert.equal(picker().key, originalKey)
+  assert.match(text(tree), /Upload rejected/)
+  nodes(tree).find((node) => node.type === "button" && text(node) === "Upload document").props.onClick()
+  finish({ ok: true, json: async () => ({ id: "doc-1", type: "cac", uploadedAt: "2026-01-01" }) })
+  await settle(); tree = h.render()
+  assert.equal(picker().props.file, null)
+  assert.notEqual(picker().key, originalKey)
+  assert.match(text(tree), /Business registration \(CAC \/ CR\)/)
+  assert.equal(nodes(tree).find((node) => node.type === "a").props.href, "/api/admin/operator-onboarding-drafts/draft-1/documents/doc-1/download")
+  h.dispose()
+})
+
+test("address lookup keeps state separate from the query and exposes manual entry on failure", async () => {
+  const h = harness(controlsFile, "OnboardingAddress", { country: "Nigeria", region: "Lagos", value: "12 Allen Avenue", onChange() {} },
+    async () => ({ ok: false, json: async () => ({ message: "Unavailable" }) }))
+  let tree = h.render()
+  field(tree, "Office Address *").props.onFocus()
+  h.render()
+  await new Promise((resolve) => setTimeout(resolve, 550))
+  tree = h.render()
+  const url = new URL(h.calls[0].url, "http://localhost")
+  assert.equal(url.searchParams.get("input"), "12 Allen Avenue")
+  assert.equal(url.searchParams.get("region"), "Lagos")
+  assert.equal(url.searchParams.get("country"), "ng")
+  assert.match(text(tree), /enter the address manually/)
+  h.dispose()
+})
