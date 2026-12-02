@@ -63,6 +63,22 @@ type WefitGroupRecord = {
 
 type TreasuryReconciliation = {
   generatedAt: string
+  poolBacking?: {
+    status: "verification_incomplete"
+    withdrawalsEnabled: false
+    blockers: string[]
+    pools: {
+      provider: "providus" | "paystack"
+      status: "observed" | "sandbox_only" | "unavailable"
+      evidence: {
+        environment: "live" | "sandbox"
+        currency: "NGN"
+        availableKobo: string
+        bookedKobo?: string
+        observedAt: string
+      } | null
+    }[]
+  }
   testDataPolicy?: { excludedAccounts: number; note: string }
   platformFeePolicy: { percent: number; cap: number }
   customerLiability: {
@@ -94,6 +110,11 @@ type TreasuryReconciliation = {
   }
 }
 
+function formatKobo(kobo: string) {
+  const digits = kobo.padStart(3, "0")
+  return `₦${BigInt(digits.slice(0, -2)).toLocaleString("en-NG")}.${digits.slice(-2)}`
+}
+
 export default function TreasuryFloatPage() {
   const [treasury, setTreasury] = useState<TreasuryReconciliation | null>(null)
   const [subaccountBankCode, setSubaccountBankCode] = useState("101")
@@ -109,6 +130,7 @@ export default function TreasuryFloatPage() {
 
   const load = async () => {
     setLoading(true)
+    setTreasury(null)
     setError("")
     try {
       const treasuryResponse = await fetch("/api/admin/fcmb-diagnostics/treasury-reconciliation", {
@@ -189,6 +211,50 @@ export default function TreasuryFloatPage() {
         <Link className="underline" href="/dashboard/account-cleanup">Review test accounts</Link>
       </div>}
 
+      <section aria-label="Provider cash and backing verification" className="rounded-xl border border-amber-200 bg-amber-50 p-5">
+        <h2 className="font-bold">Pool backing: verification incomplete</h2>
+        <p className="mt-1 text-sm">
+          Operator withdrawals remain disabled. These are separate cash snapshots, not reconciled
+          customer ownership, operator entitlement or an amount available to withdraw.
+        </p>
+        <Link href="/dashboard/treasury/opening-review" className="mt-3 inline-block text-sm font-semibold underline">
+          Reconcile statements and review opening allocations
+        </Link>
+        {!treasury?.poolBacking ? (
+          <p role="status" className="mt-3 text-sm">
+            {loading ? "Checking provider cash..." : "Provider evidence is unavailable. Do not treat unknown cash as zero or as verified backing."}
+          </p>
+        ) : (
+          <>
+            <div className="mt-4 grid gap-3 md:grid-cols-2">
+              {treasury.poolBacking.pools.map((pool) => (
+                <div key={pool.provider} className="rounded-lg border border-amber-200 bg-white p-4">
+                  <h3 className="font-bold">{pool.provider === "providus" ? "Providus merchant wallet" : "Paystack transfer balance"}</h3>
+                  {pool.evidence ? (
+                    <>
+                      <p className="mt-1 text-sm font-semibold">
+                        {pool.status === "sandbox_only" ? "Sandbox only - not real funds" : "Live API observation - not reconciled"}
+                      </p>
+                      <dl className="mt-2 text-sm">
+                        <div>Reported available cash: <strong>{formatKobo(pool.evidence.availableKobo)}</strong></div>
+                        {pool.evidence.bookedKobo !== undefined && (
+                          <div>Reported booked cash: <strong>{formatKobo(pool.evidence.bookedKobo)}</strong></div>
+                        )}
+                        <div>Observed at: <time dateTime={pool.evidence.observedAt}>{pool.evidence.observedAt}</time></div>
+                      </dl>
+                      <p className="mt-2 text-xs">Snapshot only; refresh before reviewing. No funds are reserved by this read.</p>
+                    </>
+                  ) : <p role="status" className="mt-2 text-sm">Balance unavailable - provider cash could not be verified.</p>}
+                </div>
+              ))}
+            </div>
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-xs">
+              {treasury.poolBacking.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
+            </ul>
+          </>
+        )}
+      </section>
+
       <section className="rounded-xl border border-[#d7e2dc] bg-white p-5 shadow-[0_10px_30px_rgba(20,55,40,0.06)]">
         <div className="flex flex-col gap-3 border-b border-[#e5ede8] pb-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
@@ -199,21 +265,10 @@ export default function TreasuryFloatPage() {
               Customer Custodial Float vs. UfitGo Earned Revenue
             </h2>
             <p className="mt-0.5 text-xs text-[#63736b]">
-              Paystack sweeps DVA &amp; checkout collections (T+1) into your Providus Settlement Account. Keep{" "}
-              <strong>Bucket A (Customer Liability)</strong> untouched as float; only{" "}
-              <strong>Bucket B (UfitGo Earned Revenue)</strong> belongs to UfitGo.
+              {treasury?.paystackSettlement?.settlementBankNote ||
+                "Ledger figures are not proof of cash backing. Verify settlement destinations and protect customer and operator liabilities, holds and fees before any revenue sweep."}
             </p>
           </div>
-          {treasury?.paystackSettlement?.paystackTransferBalanceNgn != null && (
-            <div className="rounded-xl border border-[#c9d8d0] bg-[#f6fcf9] px-4 py-2.5 text-right">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#5c6d64]">
-                Live Paystack Transfer Balance
-              </div>
-              <div className="text-lg font-extrabold text-[#07845f]">
-                ₦{Number(treasury.paystackSettlement.paystackTransferBalanceNgn).toLocaleString("en-NG", { minimumFractionDigits: 2 })}
-              </div>
-            </div>
-          )}
         </div>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-3">
@@ -296,7 +351,9 @@ export default function TreasuryFloatPage() {
               )}
             </div>
             <p className="mt-2 text-xs leading-5 text-[#5c6d64]">
-              Link a second corporate bank account (OPEX/Revenue Account) on Paystack so direct UfitGo revenue auto-settles separately from your Providus Customer Float Account:
+              Configure a corporate revenue subaccount separately from customer float. Confirm the
+              actual Paystack split and settlement configuration; creating a subaccount does not
+              verify backing or authorize a revenue sweep.
             </p>
             <div className="mt-3 space-y-2">
               <div className="grid grid-cols-3 gap-2">

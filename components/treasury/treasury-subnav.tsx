@@ -13,6 +13,7 @@ const TREASURY_TABS: Array<{
   permissions?: readonly Permission[]
 }> = [
   { label: "Float & Revenue", href: "/dashboard/treasury/float", icon: Database },
+  { label: "Opening Review", href: "/dashboard/treasury/opening-review", icon: ListChecks, permissions: ["finance.summary.read"] },
   { label: "BaaS Routing & Health", href: "/dashboard/treasury/providers", icon: ShieldAlert },
   { label: "DVA & Ledger Recon", href: "/dashboard/treasury/reconciliation", icon: ListChecks },
   { label: "Stuck Withdrawals", href: "/dashboard/treasury/withdrawals", icon: Banknote },

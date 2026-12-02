@@ -10,6 +10,48 @@ This repository is linked to a [v0](https://v0.app) project. You can continue de
 
 ## Getting Started
 
+### Treasury pool observations
+
+**Opening Review** adds a finance-only statement-import/history/detail workflow.
+Viewing requires `finance.summary.read`; import/review also requires
+`settlements.manage`. Review rechecks current active-admin permissions, confirms
+the administrator password, and must be performed by a different administrator.
+Acceptance also requires four explicit confirmations covering the original
+statement, contracted pool/units, liabilities and pending/cross-provider moves.
+Unresolved discrepancies prevent acceptance; rejection preserves evidence and
+allows a corrected import with a new request key. Imports reuse their request
+key after uncertain responses; check case history before changing the payload
+or reloading the page. Passwords and unsubmitted form contents are not persisted.
+
+Load the example format, normalize statement entries to exact integer kobo,
+generate the pool account fingerprint and fingerprint the original bank document
+locally. Files are not uploaded; retain originals in a restricted evidence vault
+and provide its private reference. File/document fingerprints are not evidence
+of authenticity. Submitted statements, findings and opening proposals are
+immutable audit records. Review records *staff judgment*, not bank-certified
+backing. Manual outflow classifications require supporting records.
+Historical wallet matches are labelled separately from live callback matches.
+Opening proposals are snapshots, not additive cash or withdrawal authorization.
+No balances or eligibility are written from this screen.
+
+Deploy User API migration `AddTreasuryReconciliation1796600000000` and User API,
+then BaaS relay, Admin API and this frontend. This workflow does not enable
+payouts or replace full source-allocated ownership/settlement reconciliation.
+Run `node --test tests/treasury-opening-review.test.cjs tests/treasury-pool-backing.test.cjs`.
+
+Float & Revenue Separation shows Providus merchant cash and Paystack transfer
+cash separately, with observation timestamps and sandbox/unavailable states.
+Unknown cash is not zero, and no combined balance or withdrawable backing is
+inferred. The previous assumed T+1 settlement-to-Providus claim is removed.
+Ledger revenue is not automatically safe to sweep.
+
+Deploy the BaaS pool-balance endpoint and User API treasury update first.
+Older/missing evidence is shown as unavailable. Operator withdrawals remain
+disabled until bank contracts and historical provider statements/allocations,
+outstanding liabilities and atomic liquidity reservations are reconciled.
+This screen reads snapshots only and never reserves funds.
+Run focused display tests with `node --test tests/treasury-pool-backing.test.cjs`.
+
 ### Admin-assisted partner onboarding
 
 The partner create/draft form mirrors the operator portal's country/state
