@@ -1,4 +1,5 @@
 import { SettlementPolicyPanel } from "@/components/admin/settlement-policy-panel"
+import { WithdrawalSettingsPanel } from "@/components/admin/withdrawal-settings-panel"
 import { requirePermissions } from "@/lib/rbac/server"
 
 export default async function SettlementPolicyPage() {
@@ -10,6 +11,7 @@ export default async function SettlementPolicyPage() {
         <h1 className="mt-2 font-brand text-3xl font-bold text-[#17201c]">Operator payout routing</h1>
       </header>
       <SettlementPolicyPanel />
+      <WithdrawalSettingsPanel />
     </main>
   )
 }
