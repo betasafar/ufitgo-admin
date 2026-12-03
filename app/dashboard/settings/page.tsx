@@ -147,6 +147,10 @@ type SystemConfig = {
     ufitflexMinWithdrawal?: number
     ufitflexFreeWithdrawalsPerMonth?: number
     ufitflexExcessWithdrawalFee?: number
+    cardFeePercent?: number
+    cardFeeFlat?: number
+    cardFeeCap?: number
+    cardFeeFlatWaivedBelow?: number
   }
   savingsConfig?: {
     gracePeriodDays?: number
@@ -173,10 +177,19 @@ type SystemConfig = {
   }>
 }
 
+type CardFeeDraft = {
+  payerCoversDirect: boolean
+  payerCoversPayForMe: boolean
+  percent: string
+  flat: string
+  cap: string
+  flatWaivedBelow: string
+}
+
 type PlatformSetting = { key: string; value?: string; description?: string }
 type TierLimitKey = "maxBalanceLimit" | "singleTransactionLimit" | "dailyTransactionLimit"
 type TierLimitDraft = Partial<Record<TierLimitKey, string>>
-const feeCardIds = ["early-exit", "ufitflex-withdrawals", "wefit-save", "pilgrim-fx", "halal-lock", "intelligence", "kyc-tiers", "plan-check", "auto-save", "face-check", "post-change-cap", "grace-period", "drop-threshold"] as const
+const feeCardIds = ["card-fees", "early-exit", "ufitflex-withdrawals", "wefit-save", "pilgrim-fx", "halal-lock", "intelligence", "kyc-tiers", "plan-check", "auto-save", "face-check", "post-change-cap", "grace-period", "drop-threshold"] as const
 type FeeCardId = (typeof feeCardIds)[number]
 
 const featureToggles: Array<{
@@ -335,6 +348,8 @@ export default function SettingsPage() {
   const [savingIdentityProvider, setSavingIdentityProvider] = useState(false)
   const [activeTab, setActiveTab] = useState<(typeof tabs)[number]["id"]>("profile")
   const [collapsedFeeCards, setCollapsedFeeCards] = useState<FeeCardId[]>([])
+  const [cardFeeDraft, setCardFeeDraft] = useState<CardFeeDraft | null>(null)
+  const [savingCardFees, setSavingCardFees] = useState(false)
 
   useEffect(() => {
     const tab = new URLSearchParams(window.location.search).get("tab")
@@ -961,6 +976,59 @@ export default function SettingsPage() {
     }
   }
 
+  function updateCardFeeDraft(patch: Partial<CardFeeDraft>) {
+    setCardFeeDraft((previous) => ({ ...(previous ?? savedCardFees), ...patch }))
+  }
+
+  async function saveCardFees() {
+    const percent = Number(cardFees.percent)
+    const flat = Number(cardFees.flat)
+    const cap = Number(cardFees.cap)
+    const flatWaivedBelow = Number(cardFees.flatWaivedBelow)
+    if (!Number.isFinite(percent) || percent < 0 || percent > 10) {
+      showToast("error", "The card fee percentage must be between 0 and 10.")
+      return
+    }
+    if (!Number.isFinite(flat) || flat < 0 || flat > 1000) {
+      showToast("error", "The flat card fee must be between ₦0 and ₦1,000.")
+      return
+    }
+    if (!Number.isFinite(cap) || cap < 0 || cap > 10000) {
+      showToast("error", "The card fee cap must be between ₦0 and ₦10,000.")
+      return
+    }
+    if (!Number.isFinite(flatWaivedBelow) || flatWaivedBelow < 0 || flatWaivedBelow > 100000) {
+      showToast("error", "The flat fee waiver must be between ₦0 and ₦100,000.")
+      return
+    }
+
+    setSavingCardFees(true)
+    try {
+      const features = {
+        cardFeePayerCoversDirect: cardFees.payerCoversDirect,
+        cardFeePayerCoversPayForMe: cardFees.payerCoversPayForMe,
+      }
+      const fees = { cardFeePercent: percent, cardFeeFlat: flat, cardFeeCap: cap, cardFeeFlatWaivedBelow: flatWaivedBelow }
+      const response = await fetch("/api/admin/customers/system/config", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ features, fees }),
+      })
+      if (!response.ok) throw new Error()
+      setConfig((previous) => ({
+        ...previous,
+        features: { ...previous?.features, ...features },
+        fees: { ...previous?.fees, ...fees },
+      }))
+      setCardFeeDraft(null)
+      showToast("success", "Card fee settings saved. They apply to the next payment started.")
+    } catch {
+      showToast("error", "Failed to save the card fee settings.")
+    } finally {
+      setSavingCardFees(false)
+    }
+  }
+
   async function saveWefitConfig() {
     const sysMin = Number(wefitSystemMinDraft ?? wefitSystemMinContribution)
     const groupFloor = Number(wefitGroupFloorDraft ?? wefitGroupAdminMinFloor)
@@ -1226,6 +1294,27 @@ export default function SettingsPage() {
   const flexMinWithdrawal = useMemo(() => Number(config?.fees?.ufitflexMinWithdrawal ?? 500), [config])
   const flexFreeWithdrawals = useMemo(() => Number(config?.fees?.ufitflexFreeWithdrawalsPerMonth ?? 4), [config])
   const flexExcessFee = useMemo(() => Number(config?.fees?.ufitflexExcessWithdrawalFee ?? 100), [config])
+  const savedCardFees = useMemo<CardFeeDraft>(() => ({
+    payerCoversDirect: config?.features?.cardFeePayerCoversDirect === true,
+    payerCoversPayForMe: config?.features?.cardFeePayerCoversPayForMe === true,
+    percent: String(config?.fees?.cardFeePercent ?? 1.5),
+    flat: String(config?.fees?.cardFeeFlat ?? 100),
+    cap: String(config?.fees?.cardFeeCap ?? 2000),
+    flatWaivedBelow: String(config?.fees?.cardFeeFlatWaivedBelow ?? 2500),
+  }), [config])
+  const cardFees = cardFeeDraft ?? savedCardFees
+  const cardFeesHaveChanges = cardFeeDraft !== null && JSON.stringify(cardFeeDraft) !== JSON.stringify(savedCardFees)
+  const cardFeeExample = useMemo(() => {
+    const percent = Number(cardFees.percent) / 100
+    const flat = Number(cardFees.flat)
+    const cap = Number(cardFees.cap)
+    const waiver = Number(cardFees.flatWaivedBelow)
+    if (![percent, flat, cap, waiver].every(Number.isFinite) || percent < 0 || percent >= 1) return null
+    const amount = 100000
+    const withoutFlat = amount / (1 - percent)
+    const charge = withoutFlat < waiver ? withoutFlat : (amount + flat) / (1 - percent)
+    return Math.max(0, Math.ceil(Math.min(charge - amount, cap) - 1e-9))
+  }, [cardFees])
   const flexRulesHaveChanges =
     (flexMinDraft !== null && Number(flexMinDraft) !== flexMinWithdrawal) ||
     (flexFreeDraft !== null && Number(flexFreeDraft) !== flexFreeWithdrawals) ||
@@ -1808,6 +1897,65 @@ export default function SettingsPage() {
           <h2 className="font-brand text-lg font-bold text-[#17201c]">Fees & savings automation</h2>
           <p className="mt-1 text-sm text-[#68716d]">Numbers that drive early-exit service charges and savings-plan enforcement.</p>
           <div className="mt-5 space-y-3">
+            <CollapsibleFeeCard
+              title="Card Payment Fees (Who Pays Paystack)"
+              description="Choose whether the payer covers the Paystack card fee. UfitFlex, bank transfer and OPay stay free. The fee is calculated and enforced by the server; customers see it as a Service fee line before paying. Applies to payments started after you save."
+              isExpanded={!collapsedFeeCards.includes("card-fees")}
+              onToggle={() => toggleFeeCard("card-fees")}
+              action={
+                cardFeesHaveChanges ? (
+                  <button
+                    type="button"
+                    onClick={() => void saveCardFees()}
+                    disabled={savingCardFees}
+                    className="h-10 rounded-lg bg-[#0d7d5f] px-4 text-sm font-bold text-white hover:bg-[#0b6b51] disabled:opacity-50"
+                  >
+                    {savingCardFees ? "Saving..." : "Save"}
+                  </button>
+                ) : undefined
+              }
+            >
+              <div className="grid gap-3 md:grid-cols-2">
+                <label className="flex items-center justify-between gap-3 rounded-lg border border-[#e3e8e5] p-3 text-xs font-semibold text-[#17201c]">
+                  <span>
+                    Traveller pays card fee
+                    <span className="mt-1 block text-[11px] font-normal text-[#7b8580]">When a traveller pays their own booking by card.</span>
+                  </span>
+                  <ToggleSwitch checked={cardFees.payerCoversDirect} onChange={() => updateCardFeeDraft({ payerCoversDirect: !cardFees.payerCoversDirect })} />
+                </label>
+                <label className="flex items-center justify-between gap-3 rounded-lg border border-[#e3e8e5] p-3 text-xs font-semibold text-[#17201c]">
+                  <span>
+                    Sponsor pays card fee (Pay for Me)
+                    <span className="mt-1 block text-[11px] font-normal text-[#7b8580]">Fixed into each new Pay for Me card link when it is created.</span>
+                  </span>
+                  <ToggleSwitch checked={cardFees.payerCoversPayForMe} onChange={() => updateCardFeeDraft({ payerCoversPayForMe: !cardFees.payerCoversPayForMe })} />
+                </label>
+              </div>
+              <div className="mt-4 grid gap-4 md:grid-cols-4">
+                {([
+                  ["percent", "Percentage (%)", "0.01"],
+                  ["flat", "Flat fee (NGN)", "1"],
+                  ["cap", "Fee cap (NGN)", "1"],
+                  ["flatWaivedBelow", "No flat fee below (NGN)", "1"],
+                ] as const).map(([key, label, step]) => (
+                  <label key={key} className="text-xs font-semibold text-[#68716d]">
+                    {label}
+                    <input
+                      type="number"
+                      min="0"
+                      step={step}
+                      value={cardFees[key]}
+                      onChange={(event) => updateCardFeeDraft({ [key]: event.target.value })}
+                      className="mt-1 block h-10 w-full rounded-lg border border-[#d3dad7] bg-white px-3 text-sm font-semibold text-[#17201c] outline-none focus:border-[#0d7d5f]"
+                    />
+                  </label>
+                ))}
+              </div>
+              <p className="mt-3 text-[11px] text-[#7b8580]">
+                Match these to your Paystack pricing (local cards today: 1.5% + ₦100, ₦100 waived under ₦2,500, capped at ₦2,000). The fee is grossed up so UfitGo still receives the full amount.
+                {cardFeeExample !== null && ` Example: a ₦100,000 card payment carries a ₦${cardFeeExample.toLocaleString("en-NG")} service fee when the payer covers it.`}
+              </p>
+            </CollapsibleFeeCard>
             <CollapsibleFeeCard title="Target Savings Platform Service Charge (UfitSave & WefitSave)" description="Applied per individual early cash withdrawal from UfitSave or WefitSave before maturity, up to the configured NGN cap. Moving matured funds to UfitFlex or booking an Umrah, Hajj, or Tour package on UfitGo is always 0% (Free)." isExpanded={!collapsedFeeCards.includes("early-exit")} onToggle={() => toggleFeeCard("early-exit")}>
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <input aria-label="Early exit charge percentage" type="number" step="0.01" min="0" max="100" value={earlyExitChargePercentDraft ?? earlyExitChargePercent.toFixed(2)} onChange={(event) => setEarlyExitChargePercentDraft(event.target.value)} className="h-10 w-24 rounded-lg border border-[#d3dad7] bg-white px-3 text-right text-sm outline-none focus:border-[#0d7d5f]" />
