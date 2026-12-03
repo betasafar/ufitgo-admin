@@ -151,6 +151,9 @@ type SystemConfig = {
     cardFeeFlat?: number
     cardFeeCap?: number
     cardFeeFlatWaivedBelow?: number
+    cardFeeInternationalPercent?: number
+    cardFeeInternationalFlat?: number
+    cardFeeInternationalCap?: number
   }
   savingsConfig?: {
     gracePeriodDays?: number
@@ -180,10 +183,14 @@ type SystemConfig = {
 type CardFeeDraft = {
   payerCoversDirect: boolean
   payerCoversPayForMe: boolean
+  payerCoversSavings: boolean
   percent: string
   flat: string
   cap: string
   flatWaivedBelow: string
+  internationalPercent: string
+  internationalFlat: string
+  internationalCap: string
 }
 
 type PlatformSetting = { key: string; value?: string; description?: string }
@@ -985,6 +992,9 @@ export default function SettingsPage() {
     const flat = Number(cardFees.flat)
     const cap = Number(cardFees.cap)
     const flatWaivedBelow = Number(cardFees.flatWaivedBelow)
+    const internationalPercent = Number(cardFees.internationalPercent)
+    const internationalFlat = Number(cardFees.internationalFlat)
+    const internationalCap = Number(cardFees.internationalCap)
     if (!Number.isFinite(percent) || percent < 0 || percent > 10) {
       showToast("error", "The card fee percentage must be between 0 and 10.")
       return
@@ -1001,14 +1011,35 @@ export default function SettingsPage() {
       showToast("error", "The flat fee waiver must be between ₦0 and ₦100,000.")
       return
     }
+    if (!Number.isFinite(internationalPercent) || internationalPercent < 0 || internationalPercent > 10) {
+      showToast("error", "The international card fee percentage must be between 0 and 10.")
+      return
+    }
+    if (!Number.isFinite(internationalFlat) || internationalFlat < 0 || internationalFlat > 1000) {
+      showToast("error", "The international flat fee must be between ₦0 and ₦1,000.")
+      return
+    }
+    if (!Number.isFinite(internationalCap) || internationalCap < 0 || internationalCap > 1000000) {
+      showToast("error", "The international fee cap must be between ₦0 and ₦1,000,000; enter 0 for no cap.")
+      return
+    }
 
     setSavingCardFees(true)
     try {
       const features = {
         cardFeePayerCoversDirect: cardFees.payerCoversDirect,
         cardFeePayerCoversPayForMe: cardFees.payerCoversPayForMe,
+        cardFeePayerCoversSavings: cardFees.payerCoversSavings,
       }
-      const fees = { cardFeePercent: percent, cardFeeFlat: flat, cardFeeCap: cap, cardFeeFlatWaivedBelow: flatWaivedBelow }
+      const fees = {
+        cardFeePercent: percent,
+        cardFeeFlat: flat,
+        cardFeeCap: cap,
+        cardFeeFlatWaivedBelow: flatWaivedBelow,
+        cardFeeInternationalPercent: internationalPercent,
+        cardFeeInternationalFlat: internationalFlat,
+        cardFeeInternationalCap: internationalCap,
+      }
       const response = await fetch("/api/admin/customers/system/config", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -1297,10 +1328,16 @@ export default function SettingsPage() {
   const savedCardFees = useMemo<CardFeeDraft>(() => ({
     payerCoversDirect: config?.features?.cardFeePayerCoversDirect === true,
     payerCoversPayForMe: config?.features?.cardFeePayerCoversPayForMe === true,
+    payerCoversSavings: config?.features?.cardFeePayerCoversSavings === undefined
+      ? true
+      : config.features.cardFeePayerCoversSavings === true,
     percent: String(config?.fees?.cardFeePercent ?? 1.5),
     flat: String(config?.fees?.cardFeeFlat ?? 100),
     cap: String(config?.fees?.cardFeeCap ?? 2000),
     flatWaivedBelow: String(config?.fees?.cardFeeFlatWaivedBelow ?? 2500),
+    internationalPercent: String(config?.fees?.cardFeeInternationalPercent ?? 3.9),
+    internationalFlat: String(config?.fees?.cardFeeInternationalFlat ?? 100),
+    internationalCap: String(config?.fees?.cardFeeInternationalCap ?? 0),
   }), [config])
   const cardFees = cardFeeDraft ?? savedCardFees
   const cardFeesHaveChanges = cardFeeDraft !== null && JSON.stringify(cardFeeDraft) !== JSON.stringify(savedCardFees)
@@ -1915,11 +1952,11 @@ export default function SettingsPage() {
                 ) : undefined
               }
             >
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid gap-3 md:grid-cols-3">
                 <label className="flex items-center justify-between gap-3 rounded-lg border border-[#e3e8e5] p-3 text-xs font-semibold text-[#17201c]">
                   <span>
                     Traveller pays card fee
-                    <span className="mt-1 block text-[11px] font-normal text-[#7b8580]">When a traveller pays their own booking by card.</span>
+                    <span className="mt-1 block text-[11px] font-normal text-[#7b8580]">When a traveller pays their own booking, Open Slot Pass or Hajj Intelligence by card.</span>
                   </span>
                   <ToggleSwitch checked={cardFees.payerCoversDirect} onChange={() => updateCardFeeDraft({ payerCoversDirect: !cardFees.payerCoversDirect })} />
                 </label>
@@ -1930,6 +1967,13 @@ export default function SettingsPage() {
                   </span>
                   <ToggleSwitch checked={cardFees.payerCoversPayForMe} onChange={() => updateCardFeeDraft({ payerCoversPayForMe: !cardFees.payerCoversPayForMe })} />
                 </label>
+                <label className="flex items-center justify-between gap-3 rounded-lg border border-[#e3e8e5] p-3 text-xs font-semibold text-[#17201c]">
+                  <span>
+                    Saver pays card fee
+                    <span className="mt-1 block text-[11px] font-normal text-[#7b8580]">When a customer adds money to UfitSave or a WeFitSave group by card.</span>
+                  </span>
+                  <ToggleSwitch checked={cardFees.payerCoversSavings} onChange={() => updateCardFeeDraft({ payerCoversSavings: !cardFees.payerCoversSavings })} />
+                </label>
               </div>
               <div className="mt-4 grid gap-4 md:grid-cols-4">
                 {([
@@ -1937,6 +1981,9 @@ export default function SettingsPage() {
                   ["flat", "Flat fee (NGN)", "1"],
                   ["cap", "Fee cap (NGN)", "1"],
                   ["flatWaivedBelow", "No flat fee below (NGN)", "1"],
+                  ["internationalPercent", "International percentage (%)", "0.01"],
+                  ["internationalFlat", "International flat fee (NGN)", "1"],
+                  ["internationalCap", "International cap (NGN, 0 = uncapped)", "1"],
                 ] as const).map(([key, label, step]) => (
                   <label key={key} className="text-xs font-semibold text-[#68716d]">
                     {label}
@@ -1952,7 +1999,7 @@ export default function SettingsPage() {
                 ))}
               </div>
               <p className="mt-3 text-[11px] text-[#7b8580]">
-                Match these to your Paystack pricing (local cards today: 1.5% + ₦100, ₦100 waived under ₦2,500, capped at ₦2,000). The fee is grossed up so UfitGo still receives the full amount.
+                Match these to your Paystack pricing. International cards default to 3.9% + ₦100 with no cap; local cards default to 1.5% + ₦100, waived under ₦2,500 and capped at ₦2,000. The fee is grossed up so UfitGo still receives the full amount.
                 {cardFeeExample !== null && ` Example: a ₦100,000 card payment carries a ₦${cardFeeExample.toLocaleString("en-NG")} service fee when the payer covers it.`}
               </p>
             </CollapsibleFeeCard>
