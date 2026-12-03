@@ -1932,8 +1932,8 @@ export default function SettingsPage() {
           <p className="mt-1 text-sm text-[#68716d]">Numbers that drive early-exit service charges and savings-plan enforcement.</p>
           <div className="mt-5 space-y-3">
             <CollapsibleFeeCard
-              title="Card Payment Fees (Who Pays Paystack)"
-              description="Choose whether the payer covers the Paystack card fee. UfitFlex, bank transfer and OPay stay free. The fee is calculated and enforced by the server; customers see it as a Service fee line before paying. Applies to payments started after you save."
+              title="Who pays card fees?"
+              description="Turn on a payer switch to pass the Paystack card fee to that payer. When off, UfitGo absorbs it. UfitFlex, bank transfer and OPay remain free. Changes apply to new payments."
               isExpanded={!collapsedFeeCards.includes("card-fees")}
               onToggle={() => toggleFeeCard("card-fees")}
               action={
@@ -1953,21 +1953,21 @@ export default function SettingsPage() {
                 <label className="flex items-center justify-between gap-3 rounded-lg border border-[#e3e8e5] p-3 text-xs font-semibold text-[#17201c]">
                   <span>
                     Traveller pays card fee
-                    <span className="mt-1 block text-[11px] font-normal text-[#7b8580]">When a traveller pays their own booking, Open Slot Pass or Hajj Intelligence by card.</span>
+                    <span className="mt-1 block text-[11px] font-normal text-[#7b8580]">Bookings and direct purchases. Off means UfitGo pays.</span>
                   </span>
                   <ToggleSwitch checked={cardFees.payerCoversDirect} onChange={() => updateCardFeeDraft({ payerCoversDirect: !cardFees.payerCoversDirect })} />
                 </label>
                 <label className="flex items-center justify-between gap-3 rounded-lg border border-[#e3e8e5] p-3 text-xs font-semibold text-[#17201c]">
                   <span>
                     Sponsor pays card fee (Pay for Me)
-                    <span className="mt-1 block text-[11px] font-normal text-[#7b8580]">Fixed into each new Pay for Me card link when it is created.</span>
+                    <span className="mt-1 block text-[11px] font-normal text-[#7b8580]">New Pay for Me links only. Off means UfitGo pays.</span>
                   </span>
                   <ToggleSwitch checked={cardFees.payerCoversPayForMe} onChange={() => updateCardFeeDraft({ payerCoversPayForMe: !cardFees.payerCoversPayForMe })} />
                 </label>
                 <label className="flex items-center justify-between gap-3 rounded-lg border border-[#e3e8e5] p-3 text-xs font-semibold text-[#17201c]">
                   <span>
                     Saver pays card fee
-                    <span className="mt-1 block text-[11px] font-normal text-[#7b8580]">When a customer adds money to UfitSave or a WeFitSave group by card.</span>
+                    <span className="mt-1 block text-[11px] font-normal text-[#7b8580]">UfitSave and WeFitSave card deposits. Off means UfitGo pays.</span>
                   </span>
                   <ToggleSwitch checked={cardFees.payerCoversSavings} onChange={() => updateCardFeeDraft({ payerCoversSavings: !cardFees.payerCoversSavings })} />
                 </label>
