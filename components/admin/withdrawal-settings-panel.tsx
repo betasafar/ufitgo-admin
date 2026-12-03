@@ -5,27 +5,30 @@ import { useCallback, useEffect, useState } from "react"
 type WithdrawalSettings = {
   withdrawalsEnabled: boolean
   minimumNgn: number
-  feeNgn: number
 }
 
 const MIN_NGN = 100
 const MAX_NGN = 1000000
-const MIN_FEE_NGN = 0
-const MAX_FEE_NGN = 5000
+
+// Mirrors the tiers in the operator API (withdrawal-fee.ts). Paystack sets these prices.
+const FEE_TIERS: { range: string; fee: string }[] = [
+  { range: "Up to NGN 5,000", fee: "NGN 10" },
+  { range: "NGN 5,001 to NGN 9,999", fee: "NGN 25" },
+  { range: "NGN 10,000 to NGN 50,000", fee: "NGN 75 (NGN 25 transfer + NGN 50 levy)" },
+  { range: "Above NGN 50,000", fee: "NGN 100 (NGN 50 transfer + NGN 50 levy)" },
+]
 
 function isSettings(value: unknown): value is WithdrawalSettings {
   if (typeof value !== "object" || value === null) return false
   const candidate = value as Record<string, unknown>
   return typeof candidate.withdrawalsEnabled === "boolean" &&
-    typeof candidate.minimumNgn === "number" &&
-    typeof candidate.feeNgn === "number"
+    typeof candidate.minimumNgn === "number"
 }
 
 export function WithdrawalSettingsPanel() {
   const [settings, setSettings] = useState<WithdrawalSettings | null>(null)
   const [enabled, setEnabled] = useState(false)
   const [minimum, setMinimum] = useState("5000")
-  const [fee, setFee] = useState("50")
   const [reason, setReason] = useState("")
   const [loadError, setLoadError] = useState("")
   const [error, setError] = useState("")
@@ -36,7 +39,6 @@ export function WithdrawalSettingsPanel() {
     setSettings(next)
     setEnabled(next.withdrawalsEnabled)
     setMinimum(String(next.minimumNgn))
-    setFee(String(next.feeNgn))
   }, [])
 
   const load = useCallback(async () => {
@@ -63,11 +65,6 @@ export function WithdrawalSettingsPanel() {
       setError(`The minimum must be a whole number between ${MIN_NGN.toLocaleString()} and ${MAX_NGN.toLocaleString()} NGN.`)
       return
     }
-    const feeAmount = Number(fee)
-    if (!Number.isInteger(feeAmount) || feeAmount < MIN_FEE_NGN || feeAmount > MAX_FEE_NGN) {
-      setError(`The transfer fee must be a whole number between ${MIN_FEE_NGN} and ${MAX_FEE_NGN.toLocaleString()} NGN.`)
-      return
-    }
     if (reason.trim().length < 10) {
       setError("Enter an audit reason of at least 10 characters.")
       return
@@ -77,7 +74,7 @@ export function WithdrawalSettingsPanel() {
       const response = await fetch("/api/admin/withdrawal-settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ withdrawalsEnabled: enabled, minimumNgn: amount, feeNgn: feeAmount, reason }),
+        body: JSON.stringify({ withdrawalsEnabled: enabled, minimumNgn: amount, reason }),
       })
       const data: unknown = await response.json()
       if (!response.ok) {
@@ -118,11 +115,18 @@ export function WithdrawalSettingsPanel() {
             {settings ? `NGN ${settings.minimumNgn.toLocaleString()}` : "Checking"}
           </p>
         </div>
-        <div className="rounded-lg border border-[#e5eae7] p-3">
-          <p className="text-xs text-[#68716d]">Transfer fee (charged on top)</p>
-          <p className="mt-1 text-sm font-bold text-[#17201c]">
-            {settings ? `NGN ${settings.feeNgn.toLocaleString()}` : "Checking"}
-          </p>
+        <div className="rounded-lg border border-[#e5eae7] p-3 sm:col-span-2">
+          <p className="text-xs text-[#68716d]">Transfer fee (charged on top of the amount; set by Paystack pricing)</p>
+          <table className="mt-2 w-full text-left text-sm text-[#17201c]">
+            <tbody>
+              {FEE_TIERS.map((tier) => (
+                <tr key={tier.range} className="border-t border-[#e5eae7]">
+                  <td className="py-1.5 pr-3">{tier.range}</td>
+                  <td className="py-1.5 font-bold">{tier.fee}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -142,19 +146,6 @@ export function WithdrawalSettingsPanel() {
             className="mt-1 block w-full rounded-lg border border-[#d3dad7] bg-white p-2.5 text-[#17201c]"
             value={minimum}
             onChange={(e) => setMinimum(e.target.value)}
-          />
-        </label>
-        <label className="text-sm font-medium text-[#42504a]">Transfer fee charged on top of each withdrawal (NGN)
-          <input
-            required
-            type="number"
-            inputMode="numeric"
-            min={MIN_FEE_NGN}
-            max={MAX_FEE_NGN}
-            step={1}
-            className="mt-1 block w-full rounded-lg border border-[#d3dad7] bg-white p-2.5 text-[#17201c]"
-            value={fee}
-            onChange={(e) => setFee(e.target.value)}
           />
         </label>
         <label className="text-sm font-medium text-[#42504a] md:col-span-2">Audit reason
