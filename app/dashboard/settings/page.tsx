@@ -180,8 +180,8 @@ type SystemConfig = {
 }
 
 type CardFeeDraft = {
-  payerCoversDirect: boolean
-  payerCoversPayForMe: boolean
+  bookingFeeBearer: "PLATFORM" | "CUSTOMER" | "OPERATOR"
+  internationalCardsEnabled: boolean
   payerCoversSavings: boolean
   percent: string
   flat: string
@@ -1026,8 +1026,10 @@ export default function SettingsPage() {
     setSavingCardFees(true)
     try {
       const features = {
-        cardFeePayerCoversDirect: cardFees.payerCoversDirect,
-        cardFeePayerCoversPayForMe: cardFees.payerCoversPayForMe,
+        cardFeeBookingBearer: cardFees.bookingFeeBearer,
+        internationalCardsEnabled: cardFees.internationalCardsEnabled,
+        cardFeePayerCoversDirect: cardFees.bookingFeeBearer === "CUSTOMER",
+        cardFeePayerCoversPayForMe: cardFees.bookingFeeBearer === "CUSTOMER",
         cardFeePayerCoversSavings: cardFees.payerCoversSavings,
       }
       const fees = {
@@ -1325,8 +1327,12 @@ export default function SettingsPage() {
   const flexFreeWithdrawals = useMemo(() => Number(config?.fees?.ufitflexFreeWithdrawalsPerMonth ?? 4), [config])
   const flexExcessFee = useMemo(() => Number(config?.fees?.ufitflexExcessWithdrawalFee ?? 100), [config])
   const savedCardFees = useMemo<CardFeeDraft>(() => ({
-    payerCoversDirect: config?.features?.cardFeePayerCoversDirect === true,
-    payerCoversPayForMe: config?.features?.cardFeePayerCoversPayForMe === true,
+    internationalCardsEnabled: config?.features?.internationalCardsEnabled === true,
+    bookingFeeBearer: config?.features?.cardFeeBookingBearer === "CUSTOMER" || config?.features?.cardFeeBookingBearer === "OPERATOR"
+      ? config.features.cardFeeBookingBearer
+      : config?.features?.cardFeePayerCoversDirect === true && config?.features?.cardFeeBookingBearer === undefined
+        ? "CUSTOMER"
+        : "PLATFORM",
     payerCoversSavings: config?.features?.cardFeePayerCoversSavings === undefined
       ? true
       : config.features.cardFeePayerCoversSavings === true,
@@ -1933,11 +1939,11 @@ export default function SettingsPage() {
           <div className="mt-5 space-y-3">
             <CollapsibleFeeCard
               title="Who pays card fees?"
-              description="Turn on a payer switch to pass the Paystack card fee to that payer. When off, UfitGo absorbs it. UfitFlex, bank transfer and OPay remain free. Changes apply to new payments."
+              description="Choose one fee bearer for new booking card payments, including Pay for Me. Savings deposits have their own switch."
               isExpanded={!collapsedFeeCards.includes("card-fees")}
               onToggle={() => toggleFeeCard("card-fees")}
               action={
-                cardFeesHaveChanges ? (
+                cardFeesHaveChanges || config?.features?.cardFeeBookingBearer === undefined ? (
                   <button
                     type="button"
                     onClick={() => void saveCardFees()}
@@ -1950,19 +1956,14 @@ export default function SettingsPage() {
               }
             >
               <div className="grid gap-3 md:grid-cols-3">
-                <label className="flex items-center justify-between gap-3 rounded-lg border border-[#e3e8e5] p-3 text-xs font-semibold text-[#17201c]">
-                  <span>
-                    Traveller pays card fee
-                    <span className="mt-1 block text-[11px] font-normal text-[#7b8580]">Bookings and direct purchases. Off means UfitGo pays.</span>
-                  </span>
-                  <ToggleSwitch checked={cardFees.payerCoversDirect} onChange={() => updateCardFeeDraft({ payerCoversDirect: !cardFees.payerCoversDirect })} />
-                </label>
-                <label className="flex items-center justify-between gap-3 rounded-lg border border-[#e3e8e5] p-3 text-xs font-semibold text-[#17201c]">
-                  <span>
-                    Sponsor pays card fee (Pay for Me)
-                    <span className="mt-1 block text-[11px] font-normal text-[#7b8580]">New Pay for Me links only. Off means UfitGo pays.</span>
-                  </span>
-                  <ToggleSwitch checked={cardFees.payerCoversPayForMe} onChange={() => updateCardFeeDraft({ payerCoversPayForMe: !cardFees.payerCoversPayForMe })} />
+                <label className="rounded-lg border border-[#e3e8e5] p-3 text-xs font-semibold text-[#17201c] md:col-span-2">
+                  Booking processing fee bearer
+                  <select value={cardFees.bookingFeeBearer} onChange={(event) => updateCardFeeDraft({ bookingFeeBearer: event.target.value as CardFeeDraft["bookingFeeBearer"] })} className="mt-2 block h-10 w-full rounded-lg border border-[#d3dad7] bg-white px-3 text-sm">
+                    <option value="PLATFORM">UfitGo</option>
+                    <option value="CUSTOMER">Customer or sponsor</option>
+                    <option value="OPERATOR">Operator</option>
+                  </select>
+                  <span className="mt-1 block text-[11px] font-normal text-[#7b8580]">Applies to all new bookings and Pay for Me payments. Customer also applies to direct purchases. Operator shares must cover the processing fee.</span>
                 </label>
                 <label className="flex items-center justify-between gap-3 rounded-lg border border-[#e3e8e5] p-3 text-xs font-semibold text-[#17201c]">
                   <span>
@@ -1972,6 +1973,15 @@ export default function SettingsPage() {
                   <ToggleSwitch checked={cardFees.payerCoversSavings} onChange={() => updateCardFeeDraft({ payerCoversSavings: !cardFees.payerCoversSavings })} />
                 </label>
               </div>
+              {config?.features?.cardFeeBookingBearer === undefined && (
+                <p className="mt-3 text-[11px] text-amber-700">Legacy traveller, sponsor and commission fee settings remain active until you save one booking policy. Customer-paid fees take precedence. Saving replaces those choices for all bookings.</p>
+              )}
+              <label className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-[#e3e8e5] p-3 text-xs font-semibold text-[#17201c]">
+                <span>Allow international card selection
+                  <span className="mt-1 block text-[11px] font-normal text-[#7b8580]">Off by default. Enable only after Paystack approves international payments. This setting does not block foreign cards at Paystack.</span>
+                </span>
+                <ToggleSwitch checked={cardFees.internationalCardsEnabled} onChange={() => updateCardFeeDraft({ internationalCardsEnabled: !cardFees.internationalCardsEnabled })} />
+              </label>
               <div className="mt-4 grid gap-4 md:grid-cols-4">
                 {([
                   ["percent", "Percentage (%)", "0.01"],

@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  Banknote,
   History,
   ListTree,
   Loader2,
@@ -64,11 +63,6 @@ const collectionStageOptions = [
   { value: "REGISTRATION", label: "On registration" },
 ]
 
-const pspFeeBearerOptions = [
-  { value: "PLATFORM", label: "Platform (UfitGo absorbs fee)" },
-  { value: "OPERATOR", label: "Operator (deducted from settlement)" },
-]
-
 const emptyForm = {
   name: "",
   type: "PERCENTAGE" as CommissionConfig["type"],
@@ -76,7 +70,6 @@ const emptyForm = {
   targetLevel: "PLATFORM" as CommissionConfig["targetLevel"],
   targetId: "",
   collectionStage: "SPLIT_ACROSS_STAGES",
-  pspFeeBearer: "PLATFORM" as CommissionConfig["pspFeeBearer"],
 }
 
 function formatNaira(amount?: number) {
@@ -150,7 +143,6 @@ export default function CommissionsPage() {
       targetLevel: config.targetLevel,
       targetId: config.targetId || "",
       collectionStage: config.collectionStage,
-      pspFeeBearer: config.pspFeeBearer,
     })
     setShowForm(true)
   }
@@ -163,11 +155,9 @@ export default function CommissionsPage() {
   const summary = useMemo(() => {
     const umrahRule = configs?.find((c) => c.name?.toLowerCase().includes("umrah"))
     const hajjRule = configs?.find((c) => c.name?.toLowerCase().includes("hajj"))
-    const defaultModel = umrahRule || hajjRule || configs?.[0]
     return {
       umrahValue: umrahRule ? formatValue(umrahRule) : "Not set",
       hajjValue: hajjRule ? formatValue(hajjRule) : "Not set",
-      pspBearer: defaultModel?.pspFeeBearer || "PLATFORM",
       overrides: configs?.filter((c) => c.targetLevel !== "PLATFORM").length || 0,
     }
   }, [configs])
@@ -222,10 +212,6 @@ export default function CommissionsPage() {
               <label className="mb-1 block text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">Collection stage</label>
               <AppSelect value={form.collectionStage} onValueChange={(value) => setForm((current) => ({ ...current, collectionStage: value }))} options={collectionStageOptions} />
             </div>
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">PSP fee bearer</label>
-              <AppSelect value={form.pspFeeBearer} onValueChange={(value) => setForm((current) => ({ ...current, pspFeeBearer: value as CommissionConfig["pspFeeBearer"] }))} options={pspFeeBearerOptions} />
-            </div>
             <div className="sm:col-span-2 flex justify-end gap-3">
               <button type="button" onClick={() => setShowForm(false)} className="inline-flex h-11 items-center justify-center rounded-lg border border-[#d9dfdc] bg-white px-5 text-sm font-bold text-[#36413d] hover:bg-[#f7f9f8]">Cancel</button>
               <button type="submit" disabled={saveMutation.isPending} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0d7d5f] px-5 text-sm font-bold text-white hover:bg-[#0b6b51] disabled:opacity-50">
@@ -263,9 +249,8 @@ export default function CommissionsPage() {
               </div>
             </div>
             <div className="rounded-xl border border-[#dbe2de] bg-white p-4">
-              <div className="flex items-center gap-2"><Banknote className="size-4 text-[#0c6b50]" /><span className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#78817d]">PSP fee bearer</span></div>
-              <p className="mt-3 text-xl font-bold capitalize text-[#17201c]">{summary.pspBearer.toLowerCase()}</p>
-              <p className="mt-1 text-xs text-[#7b8580]">{summary.pspBearer === "PLATFORM" ? "UfitGo absorbs Paystack fees" : "Operator absorbs Paystack fees"}</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#78817d]">Processing fees</p>
+              <p className="mt-3 text-sm text-[#68716d]">Booking fee ownership is configured in Platform settings → Fees.</p>
             </div>
             <div className="rounded-xl border border-[#dbe2de] bg-white p-4">
               <div className="flex items-center gap-2"><ShieldCheck className="size-4 text-[#5b3fb0]" /><span className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#78817d]">Active overrides</span></div>
@@ -283,16 +268,15 @@ export default function CommissionsPage() {
                     <th className="px-5 py-3 font-bold">Target level</th>
                     <th className="px-5 py-3 font-bold">Value</th>
                     <th className="px-5 py-3 font-bold">Collection stage</th>
-                    <th className="px-5 py-3 font-bold">PSP bearer</th>
                     <th className="px-5 py-3 font-bold">Status</th>
                     <th className="px-5 py-3 font-bold text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#edf1ef]">
                   {configsLoading ? (
-                    <tr><td colSpan={7} className="px-5 py-14 text-center text-sm text-[#7b8580]">Loading configurations…</td></tr>
+                    <tr><td colSpan={6} className="px-5 py-14 text-center text-sm text-[#7b8580]">Loading configurations…</td></tr>
                   ) : (configs || []).length === 0 ? (
-                    <tr><td colSpan={7} className="px-5 py-14 text-center text-sm text-[#7b8580]">No custom commissions configured.</td></tr>
+                    <tr><td colSpan={6} className="px-5 py-14 text-center text-sm text-[#7b8580]">No custom commissions configured.</td></tr>
                   ) : (
                     configs!.map((config) => (
                       <tr key={config.id} className="hover:bg-[#f7faf9]">
@@ -305,7 +289,6 @@ export default function CommissionsPage() {
                         <td className="px-5 py-4">
                           <span className="inline-flex items-center gap-1.5 rounded-md bg-[#f7f9f8] px-2.5 py-1 text-xs font-bold text-[#36413d]"><Settings2 className="size-3.5" /> {config.collectionStage.replaceAll("_", " ")}</span>
                         </td>
-                        <td className="px-5 py-4 text-[#68716d]">{config.pspFeeBearer}</td>
                         <td className="px-5 py-4">
                           {config.isActive ? (
                             <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0c6b50]"><ShieldCheck className="size-3.5" /> Active</span>
