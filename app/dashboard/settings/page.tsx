@@ -15,7 +15,6 @@ import {
   UserRound,
 } from "lucide-react"
 import { useAdminSession } from "@/components/auth/session-provider"
-import { SettlementPolicyPanel } from "@/components/admin/settlement-policy-panel"
 
 type IntelligenceConfig = {
   finderMode?: "disabled" | "free" | "paid"
@@ -1443,8 +1442,6 @@ export default function SettingsPage() {
           {toast.text}
         </div>
       )}
-
-      {can(["settlements.manage"]) && <SettlementPolicyPanel />}
 
       <div className="border-b border-[#d9dfdc]">
         <nav className="flex gap-1 overflow-x-auto">

@@ -13,8 +13,33 @@ type Policy = {
   cancelReason: string | null
 }
 
+type Readiness = {
+  centralPolicyEnabled: boolean
+  wallet: {
+    ready: boolean
+    creditWorkerEnabled: boolean
+    idempotencyVerified: boolean
+  }
+  directBank: { ready: boolean }
+}
+
+function isReadiness(value: unknown): value is Readiness {
+  if (typeof value !== "object" || value === null) return false
+  const candidate = value as Record<string, unknown>
+  if (typeof candidate.centralPolicyEnabled !== "boolean") return false
+  if (typeof candidate.wallet !== "object" || candidate.wallet === null) return false
+  if (typeof candidate.directBank !== "object" || candidate.directBank === null) return false
+  const wallet = candidate.wallet as Record<string, unknown>
+  const directBank = candidate.directBank as Record<string, unknown>
+  return typeof wallet.ready === "boolean" &&
+    typeof wallet.creditWorkerEnabled === "boolean" &&
+    typeof wallet.idempotencyVerified === "boolean" &&
+    typeof directBank.ready === "boolean"
+}
+
 export function SettlementPolicyPanel() {
   const [policies, setPolicies] = useState<Policy[]>([])
+  const [readiness, setReadiness] = useState<Readiness | null>(null)
   const [mode, setMode] = useState<Policy["mode"]>("IN_APP_WALLET")
   const [effectiveAt, setEffectiveAt] = useState("")
   const [reason, setReason] = useState("")
@@ -23,11 +48,23 @@ export function SettlementPolicyPanel() {
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    const response = await fetch("/api/admin/settlement-policy", { cache: "no-store" })
-    if (!response.ok) throw new Error("Unable to load settlement policies")
-    const data: unknown = await response.json()
-    if (!Array.isArray(data)) throw new Error("Invalid settlement policy response")
-    setPolicies(data as Policy[])
+    const [policyResponse, readinessResponse] = await Promise.all([
+      fetch("/api/admin/settlement-policy", { cache: "no-store" }),
+      fetch("/api/admin/settlement-policy/readiness", { cache: "no-store" }),
+    ])
+    if (!policyResponse.ok || !readinessResponse.ok) {
+      throw new Error("Unable to load settlement policy status")
+    }
+    const [policyData, readinessData]: [unknown, unknown] = await Promise.all([
+      policyResponse.json(),
+      readinessResponse.json(),
+    ])
+    if (!Array.isArray(policyData)) throw new Error("Invalid settlement policy response")
+    if (!isReadiness(readinessData)) {
+      throw new Error("Invalid settlement readiness response")
+    }
+    setPolicies(policyData as Policy[])
+    setReadiness(readinessData)
   }, [])
 
   useEffect(() => { void load().catch((err: Error) => setError(err.message)) }, [load])
@@ -57,9 +94,27 @@ export function SettlementPolicyPanel() {
         <h2 className="font-brand text-lg font-bold">Operator settlement policy</h2>
         <p className="mt-1 text-sm text-[#68716d]">
           Applies to new payments only. A central policy takes precedence over individual operator settings.
-          Wallet withdrawals remain disabled until separately verified.
+          Checkout payment methods are configured separately. Each payment records its selected mode and policy version;
+          wallet withdrawals remain disabled until separately verified.
         </p>
       </div>
+      {readiness && (
+        <div className="grid gap-2 rounded-lg bg-[#f6f8f7] p-3 text-sm md:grid-cols-3">
+          <p>Central policy: <strong>{readiness.centralPolicyEnabled ? "Enabled" : "Disabled"}</strong></p>
+          <p>Operator wallet: <strong>{readiness.wallet.ready ? "Ready" : "Not ready"}</strong></p>
+          <p>Direct bank: <strong>{readiness.directBank.ready ? "Ready" : "Not ready"}</strong></p>
+          {!readiness.wallet.ready && (
+            <p className="text-[#68716d] md:col-span-3">
+              Wallet mode requires the credit worker and idempotent wallet credits to be enabled and verified.
+            </p>
+          )}
+          {!readiness.directBank.ready && (
+            <p className="text-[#68716d] md:col-span-3">
+              Direct-bank mode requires settlement routing to be verified before it can be scheduled.
+            </p>
+          )}
+        </div>
+      )}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <form className="grid gap-3 md:grid-cols-2" onSubmit={(event) => {
         event.preventDefault()
