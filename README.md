@@ -26,6 +26,12 @@ npm run build
 Run relevant regression tests for changed features and verify affected flows
 before release.
 
+The operator detail page includes Super Admin-only ownership transfer and
+permanent closure actions. Transfer is limited to approved organisations and
+existing team members. Confirm legal ownership documents before transferring;
+closure preserves financial and booking history but revokes access and cannot
+be undone.
+
 ## Production build
 
 ```sh

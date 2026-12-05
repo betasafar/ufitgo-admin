@@ -74,6 +74,97 @@ function harness(file, name, props = {}, fetcher = async () => ({ ok: true, json
 }
 const formFile = "app/dashboard/operators/_components/partner-form.tsx"
 const controlsFile = "components/admin/onboarding-controls.tsx"
+const reviewFile = "app/dashboard/operators/_components/review-onboarding-evidence.tsx"
+
+test("owner review requires explicit evidence and settlement confirmations and submits the reviewed snapshot", async () => {
+  const snapshot = { version: 8, evidenceRevision: "4", draft: { companyName: "Example Ltd", cacNumber: "123" },
+    documents: [{ id: "cac-1", type: "cac", uploadedAt: "2026-01-01" }],
+    candidate: { id: "bank-1", bankCode: "044", accountNumber: "1234567890", accountName: "EXAMPLE LTD" } }
+  const h = harness(reviewFile, "ReviewOnboardingEvidence", { operatorId: "7" }, async (_, options) =>
+    options?.method ? { ok: false, status: 409, json: async () => ({ message: "Changed" }) } : { ok: true, json: async () => snapshot })
+  h.render(); await settle()
+  let tree = h.render()
+  assert.match(text(tree), /EXAMPLE LTD/)
+  const button = (label) => nodes(tree).find((node) => node.type === "button" && text(node) === label)
+  button("Approve application").props.onClick(); await settle()
+  assert.equal(h.calls.length, 1)
+  tree = h.render()
+  nodes(tree).find((node) => node.type === "select").props.onChange({ target: { value: "cac-1" } })
+  nodes(tree).find((node) => node.type === "input" && node.props.type !== "checkbox").props.onChange({ target: { value: "Example Ltd" } })
+  nodes(tree).find((node) => node.type === "textarea").props.onChange({ target: { value: "Reviewed certificate and bank" } })
+  nodes(tree).filter((node) => node.type === "input" && node.props.type === "checkbox")
+    .forEach((node) => node.props.onChange({ target: { checked: true } }))
+  tree = h.render()
+  button("Approve application").props.onClick(); await settle()
+  assert.deepEqual(JSON.parse(h.calls[1].options.body), { version: 8, evidenceRevision: "4", cacEvidenceId: "cac-1",
+    candidateId: "bank-1", legalBusinessName: "Example Ltd", reason: "Reviewed certificate and bank" })
+  tree = h.render()
+  assert.match(text(tree), /Changed/)
+  assert.equal(button("Approve application").props.disabled, true)
+  assert.ok(button("Reload review"))
+  h.dispose()
+})
+
+test("committed approval with failed email dispatch warns the reviewer and prevents reapproval", async () => {
+  const h = harness(reviewFile, "ReviewOnboardingEvidence", { operatorId: "7" }, async (_, options) =>
+    options?.method ? { ok: true, json: async () => ({ status: "approved", approvalEmailSent: false }) } : {
+      ok: true, json: async () => ({ version: 2, evidenceRevision: "0", draft: {},
+        documents: [{ id: "cac-1", type: "cac" }], candidate: { id: "bank-1" } }),
+    })
+  try {
+    h.render(); await settle()
+    let tree = h.render()
+    nodes(tree).find((node) => node.type === "select").props.onChange({ target: { value: "cac-1" } })
+    nodes(tree).find((node) => node.type === "input" && node.props.type !== "checkbox").props.onChange({ target: { value: "Example Ltd" } })
+    nodes(tree).find((node) => node.type === "textarea").props.onChange({ target: { value: "Reviewed certificate and bank" } })
+    nodes(tree).filter((node) => node.type === "input" && node.props.type === "checkbox")
+      .forEach((node) => node.props.onChange({ target: { checked: true } }))
+    tree = h.render()
+    nodes(tree).find((node) => node.type === "button" && text(node) === "Approve application").props.onClick()
+    await settle()
+    tree = h.render()
+    assert.match(text(tree), /Organisation approved, but the approval email could not be dispatched/)
+    assert.equal(nodes(tree).find((node) => node.type === "button" && text(node) === "Approve application").props.disabled, true)
+  } finally { h.dispose() }
+})
+
+test("owner rejection requires a reason and sends the current application version", async () => {
+  const h = harness(reviewFile, "ReviewOnboardingEvidence", { operatorId: "7" }, async (_, options) =>
+    options?.method ? { ok: false, status: 400, json: async () => ({ message: "Test response" }) } : {
+      ok: true, json: async () => ({ version: 2, evidenceRevision: "0", draft: {}, documents: [], candidate: null }),
+    })
+  h.render(); await settle()
+  let tree = h.render()
+  const reject = () => nodes(tree).find((node) => node.type === "button" && text(node) === "Reject application")
+  reject().props.onClick(); await settle()
+  assert.equal(h.calls.length, 1)
+  tree = h.render()
+  nodes(tree).find((node) => node.type === "textarea").props.onChange({ target: { value: "Correct details" } })
+  tree = h.render()
+  reject().props.onClick(); await settle()
+  assert.deepEqual(JSON.parse(h.calls[1].options.body), { version: 2, reason: "Correct details" })
+  h.dispose()
+})
+
+test("successful review refreshes the dossier", async () => {
+  let reloads = 0
+  const previousWindow = global.window
+  global.window = { location: { reload: () => { reloads++ } } }
+  const h = harness(reviewFile, "ReviewOnboardingEvidence", { operatorId: "7" }, async (_, options) =>
+    options?.method ? { ok: true, json: async () => ({ status: "rejected" }) } : {
+      ok: true, json: async () => ({ version: 2, evidenceRevision: "0", draft: {}, documents: [], candidate: null }),
+    })
+  try {
+    h.render(); await settle()
+    let tree = h.render()
+    nodes(tree).find((node) => node.type === "textarea").props.onChange({ target: { value: "Please correct" } })
+    tree = h.render()
+    nodes(tree).find((node) => node.type === "button" && text(node) === "Reject application").props.onClick()
+    await settle()
+    assert.equal(reloads, 1)
+  } finally { h.dispose(); global.window = previousWindow }
+})
+
 function field(tree, label) {
   const result = nodes(tree).find((node) => node.props.label === label)
   assert.ok(result, `Missing ${label}`)

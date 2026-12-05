@@ -32,6 +32,7 @@ import {
 } from "lucide-react"
 import { OperatorReviewsAdminPanel } from "@/components/calls/operator-reviews-admin-panel"
 import { OperatorDocumentContacts } from "@/components/operators/operator-document-contacts"
+import { OperatorLifecycleActions } from "@/components/operators/operator-lifecycle-actions"
 import { ReviewOnboardingEvidence } from "../_components/review-onboarding-evidence"
 
 type PackageRecord = {
@@ -112,6 +113,7 @@ type OperatorRecord = {
   partnerType?: string
   verificationStatus?: string
   isActive?: boolean
+  closedAt?: string | null
   createdAt?: string
   tier?: string
   country?: string
@@ -279,12 +281,13 @@ function normalizeOperatorDetail(detail: any, operatorId: string): OperatorRecor
   return {
     id: pick(detail?.id, operatorId),
     companyName: pick(detail?.companyName, detail?.company_name, detail?.name),
-    email: pick(detail?.email, detail?.emailAddress),
-    phone: pick(detail?.phone, detail?.phoneNumber, detail?.whatsappNumber, detail?.mobile),
+    email: pick(detail?.closedEmail, detail?.email, detail?.emailAddress),
+    phone: pick(detail?.closedPhone, detail?.phone, detail?.phoneNumber, detail?.whatsappNumber, detail?.mobile),
     whatsappNumber: pick(detail?.whatsappNumber, detail?.whatsapp_number),
     partnerType: pick(detail?.partnerType, detail?.partner_type, detail?.type),
     verificationStatus: pick(detail?.verificationStatus, detail?.verification_status, detail?.status, "pending"),
     isActive: Boolean(detail?.isActive ?? detail?.active ?? true),
+    closedAt: pick(detail?.closedAt, detail?.closed_at) ?? null,
     createdAt: pick(detail?.createdAt, detail?.created_at, detail?.joinedAt),
     tier: pick(detail?.tier, detail?.commissionTier),
     country: pick(detail?.country, detail?.countryCode),
@@ -655,7 +658,7 @@ export default function OperatorDetailPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm text-white/80">
             <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1">Tier {operator.tier || "Standard"}</span>
-            <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1">{operator.isActive ? "Active" : "Suspended"}</span>
+            <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1">{operator.closedAt ? "Closed" : operator.isActive ? "Active" : "Suspended"}</span>
           </div>
         </div>
       </div>
@@ -704,6 +707,31 @@ export default function OperatorDetailPage() {
                 {operator.businessOwner?.nin && <div>NIN: {operator.businessOwner.nin}</div>}
               </div>
             </section>
+
+            <OperatorLifecycleActions
+              operatorId={String(operatorId)}
+              companyName={operator.companyName || ""}
+              verificationStatus={operator.verificationStatus}
+              isActive={Boolean(operator.isActive)}
+              closedAt={operator.closedAt}
+              onClosed={() => setOperator((current) => current
+                ? { ...current, isActive: false, closedAt: new Date().toISOString() }
+                : current)}
+              onTransferred={(details) => setOperator((current) => current
+                ? {
+                    ...current,
+                    email: details.memberEmail,
+                    businessOwner: {
+                      ...(current.businessOwner || {}),
+                      title: details.title,
+                      firstName: details.firstName,
+                      lastName: details.lastName,
+                      phone: details.phone,
+                      nin: details.nin,
+                    },
+                  }
+                : current)}
+            />
 
             <section className="rounded-2xl border border-[#dbe2de] bg-white p-5">
               <div className="flex items-center justify-between">
@@ -995,12 +1023,12 @@ export default function OperatorDetailPage() {
                 <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4">
                   <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">Account access</div>
                   <div className="mt-3 flex items-center justify-between gap-3">
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${operator.isActive ? "bg-[#eaf9f3] text-[#0c6b50]" : "bg-[#fff0ee] text-[#a43229]"}`}>{operator.isActive ? "Active" : "Suspended"}</span>
-                    <button type="button" disabled={accountActionLoading} onClick={() => void toggleAccountStatus()} className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold disabled:opacity-60 ${operator.isActive ? "bg-[#fff0ee] text-[#a43229] hover:bg-[#ffe1dc]" : "bg-[#eaf9f3] text-[#0c6b50] hover:bg-[#d7f3e6]"}`}>
-                      <Power className="size-3.5" /> {operator.isActive ? "Suspend" : "Reactivate"}
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${operator.closedAt ? "bg-[#fff0ee] text-[#a43229]" : operator.isActive ? "bg-[#eaf9f3] text-[#0c6b50]" : "bg-[#fff6dc] text-[#8a6500]"}`}>{operator.closedAt ? "Closed" : operator.isActive ? "Active" : "Suspended"}</span>
+                    <button type="button" disabled={accountActionLoading || Boolean(operator.closedAt)} onClick={() => void toggleAccountStatus()} className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold disabled:opacity-60 ${operator.isActive ? "bg-[#fff0ee] text-[#a43229] hover:bg-[#ffe1dc]" : "bg-[#eaf9f3] text-[#0c6b50] hover:bg-[#d7f3e6]"}`}>
+                      <Power className="size-3.5" /> {operator.closedAt ? "Permanently closed" : operator.isActive ? "Suspend" : "Reactivate"}
                     </button>
                   </div>
-                  <span className="mt-3 block text-xs leading-5 text-[#68716d]">Suspension blocks operator account access and operational changes.</span>
+                  <span className="mt-3 block text-xs leading-5 text-[#68716d]">{operator.closedAt ? `Closed ${formatDate(operator.closedAt)}. This cannot be reactivated.` : "Suspension blocks operator account access and operational changes."}</span>
                 </div>
 
                 <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4">
@@ -1024,7 +1052,7 @@ export default function OperatorDetailPage() {
             </div>
             <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4">
               <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">Access</div>
-              <div className="mt-3 text-sm font-bold text-[#17201c]">{operator.isActive ? "Active" : "Suspended"}</div>
+              <div className="mt-3 text-sm font-bold text-[#17201c]">{operator.closedAt ? "Closed" : operator.isActive ? "Active" : "Suspended"}</div>
             </div>
             {operator.nahconId && <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4"><div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">NAHCON</div><div className="mt-3 text-sm font-bold text-[#17201c]">{operator.nahconId}</div></div>}
             {operator.bdcLicense && <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4"><div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">CBN BDC Licence</div><div className="mt-3 text-sm font-bold text-[#17201c]">{operator.bdcLicense}</div></div>}

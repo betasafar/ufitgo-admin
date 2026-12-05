@@ -15,6 +15,7 @@ type OperatorRecord = {
   partnerType?: string
   verificationStatus?: string
   isActive?: boolean
+  closedAt?: string | null
   createdAt?: string
   tier?: string
   packageCount?: number | string
@@ -41,11 +42,12 @@ function normalizeOperator(raw: any): OperatorRecord {
   return {
     id: pick(raw?.id, raw?.userId, raw?.operatorId),
     companyName: pick(raw?.companyName, raw?.company_name, raw?.name),
-    email: pick(raw?.email, raw?.emailAddress),
-    phone: pick(raw?.phone, raw?.phoneNumber, raw?.whatsappNumber, raw?.mobile),
+    email: pick(raw?.closedEmail, raw?.email, raw?.emailAddress),
+    phone: pick(raw?.closedPhone, raw?.phone, raw?.phoneNumber, raw?.whatsappNumber, raw?.mobile),
     partnerType: pick(raw?.partnerType, raw?.partner_type, raw?.type),
     verificationStatus: pick(raw?.verificationStatus, raw?.verification_status, raw?.status, "pending"),
     isActive: Boolean(raw?.isActive ?? raw?.active ?? true),
+    closedAt: pick(raw?.closedAt, raw?.closed_at) ?? null,
     createdAt: pick(raw?.createdAt, raw?.created_at, raw?.joinedAt),
     tier: pick(raw?.tier, raw?.commissionTier),
     packageCount: pick(raw?.packageCount, raw?.packagesCount, raw?.totalPackages, raw?.total_packages, raw?.activePackagesCount),
@@ -365,7 +367,7 @@ export default function OperatorsPage() {
                           <div className="flex items-center gap-2"><Phone className="size-3.5 text-[#6a7771]" /> <span>{operator.phone || "No phone"}</span></div>
                         </div>
                       </td>
-                      <td className="px-5 py-4"><VerificationPill status={operator.verificationStatus || "pending"} /></td>
+                      <td className="px-5 py-4"><VerificationPill status={operator.closedAt ? "closed" : operator.verificationStatus || "pending"} /></td>
                       <td className="px-5 py-4">
                         <span className="text-sm font-bold text-[#17201c]">{product.value}</span>
                         {partnerFilter === "all" && <span className="mt-0.5 block text-[10px] uppercase tracking-[0.08em] text-[#9aa39e]">{product.label}</span>}
