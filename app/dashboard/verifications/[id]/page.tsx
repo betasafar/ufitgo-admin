@@ -31,6 +31,7 @@ type UpgradeRequest = {
     livenessImageUrl?: string; utilityBillUrl?: string; utilityBillImageUrl?: string
     reviewType?: string
     mismatchedFields?: string[]
+    likelyReasonHints?: string[]
     ninIdentity?: { firstName: string; lastName: string; dateOfBirth: string; provider: string; verifiedAt: string } | null
     bvnIdentity?: { firstName: string; lastName: string; dateOfBirth: string; provider: string; verifiedAt: string } | null
     resolutionReason?: string
@@ -40,6 +41,15 @@ type UpgradeRequest = {
 
 const COMPLIANCE_CACHE_TIME = 60_000
 const COMPLIANCE_GC_TIME = 10 * 60_000
+
+// Purely explanatory for the reviewer — never changes what evidence they still need to verify
+// before approving. These are known Nigerian NIN/BVN data-quality patterns, not proof of a match.
+const LIKELY_REASON_HINT_LABELS: Record<string, string> = {
+  possible_name_order_swap: "The same two names appear to be swapped between the first/last name fields.",
+  possible_abbreviated_firstname: "The first name may just be abbreviated to an initial in one record.",
+  possible_abbreviated_lastname: "The last name may just be abbreviated to an initial in one record.",
+  possible_name_boundary_shift: "A multi-part name may be split differently between first/middle/last across the two records.",
+}
 
 function statusTone(status: string) {
   if (status === "APPROVED") return "bg-[#eaf9f3] text-[#0c6b50] border border-[#cfeee0]"
@@ -175,6 +185,18 @@ export default function VerificationDetailPage() {
             <section className="rounded-2xl border border-[#f1e0a9] bg-[#fff6dc] p-6">
               <h2 className="flex items-center gap-2 font-bold text-[#8a6500]"><AlertCircle className="size-5" /> NIN/BVN identity mismatch</h2>
               <p className="mt-2 text-sm">The upgrade is blocked. Review the provider records and obtain evidence resolving: {documents.mismatchedFields?.join(", ") || "missing identity details"}.</p>
+              {Boolean(documents.likelyReasonHints?.length) && (
+                <div className="mt-3 rounded-xl border border-[#dbe2de] bg-white/70 p-4 text-sm">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#9aa39e]">
+                    Possible explanation (not a match — please verify)
+                  </p>
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-[#35443e]">
+                    {documents.likelyReasonHints!.map((hint) => (
+                      <li key={hint}>{LIKELY_REASON_HINT_LABELS[hint] || hint}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 {(["ninIdentity", "bvnIdentity"] as const).map((key) => (
                   <div key={key} className="rounded-xl bg-white p-4 text-sm">
