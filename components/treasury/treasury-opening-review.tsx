@@ -8,6 +8,32 @@ type Summary = {
   id: string; provider: string; environment: string; status: string
   submitted_by: number; issue_count: number; period_start: string; period_end: string
 }
+type Tracking = {
+  asOf: string
+  sources: { product: string; provider: string; environment: string; amountKobo: string }[]
+  mismatchedContainers: string
+  orphanedContainers: string
+  negativeContainers: string
+  unlinkedBankCredits: string
+  unlinkedBookingDebits: string
+  unlinkedWithdrawalDebits: string
+  unlinkedWithdrawalReturns: string
+  notice: string
+}
+type CashObservation = {
+  observation: {
+    environment: "live" | "sandbox"; availableKobo: string; bookedKobo?: string
+    observedAt: string; source: string
+  }
+  latestReviewedStatement: { caseId: string; asOf: string; closingKobo: string } | null
+  notice: string
+}
+
+function koboMoney(value: string) {
+  if (!/^\d+$/.test(value)) return "Invalid amount"
+  const amount = BigInt(value)
+  return `₦${(amount / BigInt(100)).toLocaleString("en-NG")}.${(amount % BigInt(100)).toString().padStart(2, "0")}`
+}
 type CaseDetail = {
   id: string; status: string; submitted_by: number; reviewed_by: number | null
   payload: { evidenceReference: string; openingKobo: string; closingKobo: string; proposedAllocations: Record<string, string> }
@@ -59,6 +85,9 @@ export function TreasuryOpeningReview() {
   const can = useCan()
   const canManage = can(["settlements.manage"])
   const [items, setItems] = useState<Summary[]>([])
+  const [tracking, setTracking] = useState<Tracking | null>(null)
+  const [cash, setCash] = useState<CashObservation | null>(null)
+  const [cashError, setCashError] = useState("")
   const [detail, setDetail] = useState<CaseDetail | null>(null)
   const [statement, setStatement] = useState("")
   const [accountReference, setAccountReference] = useState("")
@@ -74,6 +103,10 @@ export function TreasuryOpeningReview() {
     let active = true
     request("").then((result) => { if (active) setItems(result.items) })
       .catch((err) => { if (active) setError(err instanceof Error ? err.message : "Unable to load case history") })
+    request("/tracking").then((result) => { if (active) setTracking(result) })
+      .catch((err) => { if (active) setError(err instanceof Error ? err.message : "Unable to load funding tracking") })
+    request("/cash-observation").then((result) => { if (active) { setCash(result); setCashError("") } })
+      .catch((err) => { if (active) setCashError(err instanceof Error ? err.message : "Unable to load Providus cash observation") })
     return () => { active = false }
   }, [])
 
@@ -83,7 +116,12 @@ export function TreasuryOpeningReview() {
     catch (err) { setError(err instanceof Error ? err.message : "Treasury operation failed") }
     finally { setBusy(false); setPassword("") }
   }
-  const load = () => run(async () => { setItems((await request("")).items) })
+  const load = () => run(async () => {
+    const [cases, report] = await Promise.all([request(""), request("/tracking")])
+    setItems(cases.items); setTracking(report)
+    try { setCash(await request("/cash-observation")); setCashError("") }
+    catch (err) { setCash(null); setCashError(err instanceof Error ? err.message : "Unable to load Providus cash observation") }
+  })
   const selectCase = (id: string) => run(async () => {
     setDetail(null); setReason(""); setAttestations({})
     setDetail((await request(`/${id}`)).case)
@@ -134,6 +172,31 @@ export function TreasuryOpeningReview() {
       </div>
       {error && <p role="alert" className="rounded border border-red-300 bg-red-50 p-3">{error}</p>}
       {notice && <p role="status" className="rounded border border-green-300 bg-green-50 p-3">{notice}</p>}
+      <section className="space-y-2 rounded-xl border bg-white p-5">
+        <h2 className="text-lg font-bold">Providus cash evidence</h2>
+        {cashError && <p role="alert" className="text-sm text-red-700">{cashError}</p>}
+        {cash ? <>
+          <p className="text-sm">{cash.notice}</p>
+          <p className="text-sm">Merchant wallet ({cash.observation.environment}) at {new Date(cash.observation.observedAt).toLocaleString()}: available {koboMoney(cash.observation.availableKobo)}
+            {cash.observation.bookedKobo !== undefined && <> · booked {koboMoney(cash.observation.bookedKobo)}</>}.</p>
+          {cash.latestReviewedStatement ? <p className="text-sm">Latest reviewed statement at {new Date(cash.latestReviewedStatement.asOf).toLocaleString()}: closing {koboMoney(cash.latestReviewedStatement.closingKobo)}. <button type="button" className="underline" disabled={busy} onClick={() => void selectCase(cash.latestReviewedStatement!.caseId)}>View review</button></p>
+            : <p className="text-sm">No reviewed statement for this environment.</p>}
+        </> : !cashError && <p className="text-sm">Loading Providus cash observation.</p>}
+      </section>
+      <section className="space-y-2 rounded-xl border bg-white p-5">
+        <h2 className="text-lg font-bold">Internal funding tracking</h2>
+        {tracking ? <>
+          <p className="text-sm">{tracking.notice}</p>
+          <p className="text-sm">As of {new Date(tracking.asOf).toLocaleString()} · Balance mismatches: {tracking.mismatchedContainers} · Orphaned allocations: {tracking.orphanedContainers} · Negative balances: {tracking.negativeContainers}</p>
+          <p className="text-sm">Unlinked bank credits: {tracking.unlinkedBankCredits} · Unlinked booking debits: {tracking.unlinkedBookingDebits}. These counts include records created before tracking began.</p>
+          <p className="text-sm">Unlinked withdrawal debits: {tracking.unlinkedWithdrawalDebits} · Failed withdrawals without a linked return: {tracking.unlinkedWithdrawalReturns}. Historical records are included; returned funds remain unknown.</p>
+          {tracking.sources.length ? <ul className="text-sm">
+            {tracking.sources.map(source => <li key={`${source.product}:${source.provider}:${source.environment}`}>
+              {source.product} · {source.provider} · {source.environment}: {koboMoney(source.amountKobo)}
+            </li>)}
+          </ul> : <p className="text-sm">No tracked positive balances.</p>}
+        </> : <p className="text-sm">Funding tracking report unavailable or loading.</p>}
+      </section>
       {canManage && (
         <section className="space-y-3 rounded-xl border bg-white p-5">
           <h2 className="text-lg font-bold">Import a normalized statement</h2>

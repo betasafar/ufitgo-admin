@@ -5,7 +5,7 @@ import Link from "next/link"
 
 type Policy = {
   id: string
-  mode: "DIRECT_BANK" | "IN_APP_WALLET"
+  mode: "DIRECT_BANK" | "IN_APP_WALLET" | "MANUAL"
   effectiveAt: string
   actor: string
   reason: string
@@ -22,6 +22,7 @@ type Readiness = {
     idempotencyVerified: boolean
   }
   directBank: { ready: boolean }
+  manual: { ready: boolean }
 }
 
 function isReadiness(value: unknown): value is Readiness {
@@ -30,12 +31,15 @@ function isReadiness(value: unknown): value is Readiness {
   if (typeof candidate.centralPolicyEnabled !== "boolean") return false
   if (typeof candidate.wallet !== "object" || candidate.wallet === null) return false
   if (typeof candidate.directBank !== "object" || candidate.directBank === null) return false
+  if (typeof candidate.manual !== "object" || candidate.manual === null) return false
   const wallet = candidate.wallet as Record<string, unknown>
   const directBank = candidate.directBank as Record<string, unknown>
+  const manual = candidate.manual as Record<string, unknown>
   return typeof wallet.ready === "boolean" &&
     typeof wallet.creditWorkerEnabled === "boolean" &&
     typeof wallet.idempotencyVerified === "boolean" &&
-    typeof directBank.ready === "boolean"
+    typeof directBank.ready === "boolean" &&
+    typeof manual.ready === "boolean"
 }
 
 function statusClass(ready: boolean) {
@@ -116,7 +120,7 @@ export function SettlementPolicyPanel() {
     }
   }
 
-  const modeReady = mode === "IN_APP_WALLET" ? readiness?.wallet.ready : readiness?.directBank.ready
+  const modeReady = mode === "IN_APP_WALLET" ? readiness?.wallet.ready : mode === "MANUAL" ? readiness?.manual.ready : readiness?.directBank.ready
   const canSchedule = readiness?.centralPolicyEnabled === true && modeReady === true
 
   return (
@@ -177,6 +181,7 @@ export function SettlementPolicyPanel() {
             <select className="mt-1 block w-full rounded-lg border border-[#d3dad7] bg-white p-2.5 text-[#17201c]" value={mode} onChange={(e) => setMode(e.target.value as Policy["mode"])}>
               <option value="IN_APP_WALLET">Operator wallet</option>
               <option value="DIRECT_BANK">Direct bank</option>
+              <option value="MANUAL">Manual admin payout (not ready)</option>
             </select>
           </label>
           <label className="text-sm font-medium text-[#42504a]">Effective date and time
@@ -194,7 +199,7 @@ export function SettlementPolicyPanel() {
               <p className="mt-2 text-xs text-[#68716d]">
                 {mode === "IN_APP_WALLET"
                   ? `Wallet route needs ${readiness.wallet.creditWorkerEnabled ? "" : "the credit worker"}${!readiness.wallet.creditWorkerEnabled && !readiness.wallet.idempotencyVerified ? " and " : ""}${readiness.wallet.idempotencyVerified ? "" : "verified idempotency"} enabled.`
-                  : "Direct-bank settlement is not verified yet."}
+                  : mode === "MANUAL" ? "Manual admin payouts are not ready yet." : "Direct-bank settlement is not verified yet."}
               </p>
             )}
           </div>
@@ -214,7 +219,7 @@ export function SettlementPolicyPanel() {
             return (
               <details key={policy.id} className="rounded-lg border border-[#e5eae7] p-3 text-sm">
                 <summary className="flex cursor-pointer flex-wrap items-center gap-2 font-semibold text-[#17201c]">
-                  {policy.mode === "IN_APP_WALLET" ? "Operator wallet" : "Direct bank"}
+                  {policy.mode === "IN_APP_WALLET" ? "Operator wallet" : policy.mode === "MANUAL" ? "Manual admin payout" : "Direct bank"}
                   <span className="font-normal text-[#68716d]">{new Date(policy.effectiveAt).toLocaleString()}</span>
                   <span className="ml-auto rounded-full bg-[#f0f2f1] px-2 py-1 text-xs">{status}</span>
                 </summary>

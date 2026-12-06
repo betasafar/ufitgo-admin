@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from "react"
 type WithdrawalSettings = {
   withdrawalsEnabled: boolean
   minimumNgn: number
+  payoutProvider: "providus" | "paystack"
+  initiationMode: "operator" | "manual"
 }
 
 const MIN_NGN = 100
@@ -22,13 +24,17 @@ function isSettings(value: unknown): value is WithdrawalSettings {
   if (typeof value !== "object" || value === null) return false
   const candidate = value as Record<string, unknown>
   return typeof candidate.withdrawalsEnabled === "boolean" &&
-    typeof candidate.minimumNgn === "number"
+    typeof candidate.minimumNgn === "number" &&
+    (candidate.payoutProvider === "providus" || candidate.payoutProvider === "paystack") &&
+    (candidate.initiationMode === "operator" || candidate.initiationMode === "manual")
 }
 
 export function WithdrawalSettingsPanel() {
   const [settings, setSettings] = useState<WithdrawalSettings | null>(null)
   const [enabled, setEnabled] = useState(false)
   const [minimum, setMinimum] = useState("5000")
+  const [provider, setProvider] = useState<WithdrawalSettings["payoutProvider"]>("providus")
+  const [initiationMode, setInitiationMode] = useState<WithdrawalSettings["initiationMode"]>("operator")
   const [reason, setReason] = useState("")
   const [loadError, setLoadError] = useState("")
   const [error, setError] = useState("")
@@ -39,6 +45,8 @@ export function WithdrawalSettingsPanel() {
     setSettings(next)
     setEnabled(next.withdrawalsEnabled)
     setMinimum(String(next.minimumNgn))
+    setProvider(next.payoutProvider)
+    setInitiationMode(next.initiationMode)
   }, [])
 
   const load = useCallback(async () => {
@@ -74,7 +82,7 @@ export function WithdrawalSettingsPanel() {
       const response = await fetch("/api/admin/withdrawal-settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ withdrawalsEnabled: enabled, minimumNgn: amount, reason }),
+        body: JSON.stringify({ withdrawalsEnabled: enabled, minimumNgn: amount, payoutProvider: provider, initiationMode, reason }),
       })
       const data: unknown = await response.json()
       if (!response.ok) {
@@ -83,7 +91,8 @@ export function WithdrawalSettingsPanel() {
           : undefined
         throw new Error(Array.isArray(text) ? text.join(" ") : text || "Could not save withdrawal settings.")
       }
-      if (isSettings(data)) applySettings(data)
+      if (!isSettings(data)) throw new Error("The withdrawal settings response was invalid.")
+      applySettings(data)
       setReason("")
       setMessage("Withdrawal settings saved.")
     } catch (err) {
@@ -99,12 +108,18 @@ export function WithdrawalSettingsPanel() {
       <p className="mt-1 text-sm text-[#68716d]">
         Controls whether operators can withdraw from their in-app wallet, and the lowest amount they can request. Withdrawals stay off until enabled here.
       </p>
+      <p className="mt-2 text-sm text-[#8b5a00]">
+        Providus is the default selection but is not yet available for operator withdrawals. Selecting it blocks new withdrawals; it does not reroute pending Paystack transfers.
+      </p>
+      <p className="mt-2 text-sm text-[#8b5a00]">
+        Manual mode blocks new operator withdrawals but allows customer booking payments. New operator shares enter the admin review queue; approval does not yet send money. Previously created payment links and requests already in flight can still complete on their original route; review them before changing this setting.
+      </p>
 
       {loadError && <p role="alert" className="mt-3 text-sm text-red-700">{loadError}</p>}
 
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
         <div className="rounded-lg border border-[#e5eae7] p-3">
-          <p className="text-xs text-[#68716d]">Withdrawals</p>
+          <p className="text-xs text-[#68716d]">Withdrawal switch</p>
           <span className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${settings?.withdrawalsEnabled ? "bg-[#eaf7f1] text-[#08734f]" : "bg-[#fff4df] text-[#8b5a00]"}`}>
             {settings ? settings.withdrawalsEnabled ? "Enabled" : "Disabled" : "Checking"}
           </span>
@@ -116,7 +131,7 @@ export function WithdrawalSettingsPanel() {
           </p>
         </div>
         <div className="rounded-lg border border-[#e5eae7] p-3 sm:col-span-2">
-          <p className="text-xs text-[#68716d]">Transfer fee (charged on top of the amount; set by Paystack pricing)</p>
+          <p className="text-xs text-[#68716d]">Paystack transfer fee (charged on top of the amount)</p>
           <table className="mt-2 w-full text-left text-sm text-[#17201c]">
             <tbody>
               {FEE_TIERS.map((tier) => (
@@ -147,6 +162,26 @@ export function WithdrawalSettingsPanel() {
             value={minimum}
             onChange={(e) => setMinimum(e.target.value)}
           />
+        </label>
+        <label className="text-sm font-medium text-[#42504a]">Payout provider
+          <select
+            className="mt-1 block w-full rounded-lg border border-[#d3dad7] bg-white p-2.5 text-[#17201c]"
+            value={provider}
+            onChange={(e) => setProvider(e.target.value === "paystack" ? "paystack" : "providus")}
+          >
+            <option value="providus">Providus (not available yet)</option>
+            <option value="paystack">Paystack</option>
+          </select>
+        </label>
+        <label className="text-sm font-medium text-[#42504a]">Withdrawal initiation
+          <select
+            className="mt-1 block w-full rounded-lg border border-[#d3dad7] bg-white p-2.5 text-[#17201c]"
+            value={initiationMode}
+            onChange={(e) => setInitiationMode(e.target.value === "manual" ? "manual" : "operator")}
+          >
+            <option value="operator">Operator-initiated withdrawals</option>
+            <option value="manual">Manual - block operator withdrawals</option>
+          </select>
         </label>
         <label className="text-sm font-medium text-[#42504a] md:col-span-2">Audit reason
           <input

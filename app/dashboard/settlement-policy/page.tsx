@@ -1,5 +1,6 @@
 import { SettlementPolicyPanel } from "@/components/admin/settlement-policy-panel"
 import { WithdrawalSettingsPanel } from "@/components/admin/withdrawal-settings-panel"
+import { ManualPayoutQueue } from "@/components/admin/manual-payout-queue"
 import { requirePermissions } from "@/lib/rbac/server"
 
 export default async function SettlementPolicyPage() {
@@ -12,6 +13,7 @@ export default async function SettlementPolicyPage() {
       </header>
       <SettlementPolicyPanel />
       <WithdrawalSettingsPanel />
+      <ManualPayoutQueue />
     </main>
   )
 }
