@@ -14,12 +14,24 @@ export function OperatorDocumentContacts({ operatorId }: { operatorId: string })
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
 
   const load = async () => {
-    const response = await fetch(`/api/admin/operator-auth/operators/${operatorId}/document-contacts`, { cache: "no-store" })
-    const payload = await response.json().catch(() => null)
-    if (response.ok) setContacts(payload?.data || payload)
+    setLoadError(null)
+    try {
+      const response = await fetch(`/api/admin/operator-auth/operators/${operatorId}/document-contacts`, { cache: "no-store" })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) {
+        const message = payload?.message
+        throw new Error(Array.isArray(message) ? message.join(" ") : message || "Unable to load")
+      }
+      setContacts(payload?.data || payload)
+    } catch (loadErrorCaught) {
+      // Without this, a failed request left contacts === null forever, so the component just
+      // kept showing its loading spinner indefinitely with no indication anything was wrong.
+      setLoadError(loadErrorCaught instanceof Error ? loadErrorCaught.message : "Unable to load document notification settings")
+    }
   }
 
   useEffect(() => {
@@ -62,7 +74,12 @@ export function OperatorDocumentContacts({ operatorId }: { operatorId: string })
       </div>
       <p className="mt-1 text-xs leading-5 text-[#68716d]">Who we email when we release travellers&apos; documents to this operator for visa processing.</p>
 
-      {!contacts ? (
+      {loadError ? (
+        <div className="mt-4 flex items-center gap-3 rounded-lg border border-[#f4d0ca] bg-[#fff0ee] px-3 py-2 text-xs font-semibold text-[#a43229]">
+          <span>{loadError}</span>
+          <button type="button" onClick={() => void load()} className="font-bold underline">Retry</button>
+        </div>
+      ) : !contacts ? (
         <Loader2 className="mt-4 size-4 animate-spin text-[#0d7d5f]" />
       ) : editing ? (
         <div className="mt-4 space-y-2">
