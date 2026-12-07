@@ -347,9 +347,9 @@ export function ManualPayoutQueue() {
     </div>
     <p className="mt-4 rounded-lg bg-[#fff4df] p-3 text-sm text-[#8b5a00]">
       Approval verifies the operator&apos;s account with Providus and reserves funds against the latest reviewed
-      Providus statement for the active environment. Submission is restricted to sandbox until Providus confirms
-      live transfer terms. Use &quot;Check provider status&quot; after submitting: a confirmed payout is marked paid
-      and the operator is notified; a failed transfer releases its funds and returns to the queue.
+      Providus statement for the active environment (sandbox or live, set by the Providus keys). After submitting,
+      the status is checked automatically: a confirmed payout is marked paid and the operator is notified; a failed
+      transfer releases its funds and returns to the queue.
     </p>
     {error ? <p role="alert" className="mt-4 text-sm text-red-700">{error}</p> : null}
     {queueContent}
