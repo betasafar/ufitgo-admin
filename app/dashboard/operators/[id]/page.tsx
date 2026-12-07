@@ -846,30 +846,32 @@ export default function OperatorDetailPage() {
               </div>
             </section>
 
-            <OperatorLifecycleActions
-              operatorId={String(operatorId)}
-              companyName={operator.companyName || ""}
-              verificationStatus={operator.verificationStatus}
-              isActive={Boolean(operator.isActive)}
-              closedAt={operator.closedAt}
-              onClosed={() => setOperator((current) => current
-                ? { ...current, isActive: false, closedAt: new Date().toISOString() }
-                : current)}
-              onTransferred={(details) => setOperator((current) => current
-                ? {
-                    ...current,
-                    email: details.memberEmail,
-                    businessOwner: {
-                      ...(current.businessOwner || {}),
-                      title: details.title,
-                      firstName: details.firstName,
-                      lastName: details.lastName,
-                      phone: details.phone,
-                      nin: details.nin,
-                    },
-                  }
-                : current)}
-            />
+            {verificationStatus.toLowerCase() === "approved" && (
+              <OperatorLifecycleActions
+                operatorId={String(operatorId)}
+                companyName={operator.companyName || ""}
+                verificationStatus={operator.verificationStatus}
+                isActive={Boolean(operator.isActive)}
+                closedAt={operator.closedAt}
+                onClosed={() => setOperator((current) => current
+                  ? { ...current, isActive: false, closedAt: new Date().toISOString() }
+                  : current)}
+                onTransferred={(details) => setOperator((current) => current
+                  ? {
+                      ...current,
+                      email: details.memberEmail,
+                      businessOwner: {
+                        ...(current.businessOwner || {}),
+                        title: details.title,
+                        firstName: details.firstName,
+                        lastName: details.lastName,
+                        phone: details.phone,
+                        nin: details.nin,
+                      },
+                    }
+                  : current)}
+              />
+            )}
 
             <section className="rounded-2xl border border-[#dbe2de] bg-white p-5">
               <div className="flex items-center justify-between">

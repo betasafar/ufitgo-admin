@@ -185,14 +185,14 @@ export function OperatorLifecycleActions({
               className="inline-flex items-center gap-2 rounded-lg border border-[#07845f] px-3 py-2 text-xs font-bold text-[#0c6b50] disabled:cursor-not-allowed disabled:opacity-50">
               <ArrowRightLeft className="size-3.5" /> Transfer owner
             </button>
-            <button type="button" disabled={busy} onClick={() => setAction("close")}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#fff0ee] px-3 py-2 text-xs font-bold text-[#a43229] disabled:opacity-50">
+            <button type="button" disabled={!canTransfer || busy} onClick={() => setAction("close")}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#fff0ee] px-3 py-2 text-xs font-bold text-[#a43229] disabled:cursor-not-allowed disabled:opacity-50">
               <Power className="size-3.5" /> Permanently close
             </button>
           </div>
         )}
         {!canTransfer && !permanentlyClosed && (
-          <p className="mt-2 text-xs text-[#8a6500]">Ownership transfer is available after the organisation is approved.</p>
+          <p className="mt-2 text-xs text-[#8a6500]">These actions are available after the organisation is approved. To reject or stop an application still under review, use Request changes or Reject in the review workspace instead.</p>
         )}
         {permanentlyClosed && (
           <div className="mt-3 rounded-lg bg-[#fff0ee] p-3 text-xs leading-5 text-[#8f3028]">
@@ -309,7 +309,7 @@ export function OperatorLifecycleActions({
             <div className="mt-5 flex justify-end gap-2 border-t border-[#edf1ef] pt-4">
               <button type="button" disabled={busy} onClick={() => setAction(null)}
                 className="rounded-lg border border-[#dbe2de] px-4 py-2 text-sm font-semibold text-[#34413b] disabled:opacity-50">Cancel</button>
-              <button type="button" disabled={busy || (action === "transfer" && !canTransfer)}
+              <button type="button" disabled={busy || !canTransfer}
                 onClick={() => void submit()}
                 className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${action === "transfer" ? "bg-[#07845f]" : "bg-[#b2382f]"}`}>
                 {busy ? <Loader2 className="size-4 animate-spin" /> : action === "transfer" ? <ArrowRightLeft className="size-4" /> : <Power className="size-4" />}
