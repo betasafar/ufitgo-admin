@@ -391,6 +391,45 @@ type ApplicationProgress = {
   submitted?: boolean
 }
 
+const SUBMISSION_SECTION_LABELS: Record<string, string> = {
+  company_information: "Company information",
+  licence: "Licence",
+  director_contacts: "Director & contacts",
+  documents: "Documents",
+  bank_account: "Bank account",
+}
+const SUBMISSION_SECTION_ORDER = ["company_information", "licence", "director_contacts", "documents", "bank_account"]
+
+type SubmissionSummary = {
+  available: boolean
+  submittedAt?: string | null
+  approvedAt?: string | null
+  resubmissionCount?: number
+  sections?: Record<string, string | null>
+}
+type SectionReview = {
+  sectionKey: string
+  status: "pending" | "approved" | "needs_changes"
+  reviewedBy: string | null
+  reviewedAt: string | null
+}
+
+type ComplianceCheck = {
+  key: string
+  label: string
+  detail: string | null
+  status: "pending" | "approved" | "needs_changes" | null
+  checkedAt: string | null
+}
+type ComplianceSummary = {
+  overallStatus: "compliant" | "action_needed" | "pending"
+  licenceDaysLeft: number | null
+  checks: ComplianceCheck[]
+  pendingChanges: number
+  duplicateFlags: number
+  reminders: { count: number; lastSentAt: string | null }
+}
+
 export default function OperatorDetailPage() {
   const params = useParams<{ id: string }>()
   const operatorId = params.id
@@ -418,6 +457,9 @@ export default function OperatorDetailPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [applicationProgress, setApplicationProgress] = useState<ApplicationProgress | null>(null)
+  const [submissionSummary, setSubmissionSummary] = useState<SubmissionSummary | null>(null)
+  const [sectionReviews, setSectionReviews] = useState<SectionReview[]>([])
+  const [complianceSummary, setComplianceSummary] = useState<ComplianceSummary | null>(null)
   const [reminderBusy, setReminderBusy] = useState(false)
   const [reminderError, setReminderError] = useState("")
   const [reminderJustSent, setReminderJustSent] = useState(false)
@@ -456,6 +498,16 @@ export default function OperatorDetailPage() {
 
         const progress = await fetchOptionalData<ApplicationProgress>(`/api/admin/operator-onboarding/${operatorId}/application-progress`)
         if (progress) setApplicationProgress(progress)
+
+        if (progress?.submitted) {
+          const summary = await fetchOptionalData<SubmissionSummary>(`/api/admin/operator-onboarding/${operatorId}/submission-summary`)
+          if (summary) setSubmissionSummary(summary)
+          const sections = await fetchOptionalData<{ sections: SectionReview[] }>(`/api/admin/operator-onboarding/${operatorId}/sections`)
+          if (sections?.sections) setSectionReviews(sections.sections)
+        }
+
+        const compliance = await fetchOptionalData<ComplianceSummary>(`/api/admin/operator-onboarding/${operatorId}/compliance-summary`)
+        if (compliance) setComplianceSummary(compliance)
 
         if (normalizedOperator.partnerType === "exchange-agent") {
           const leads = await fetchOptionalData<FxLeadSummary>(`/api/admin/operator-auth/operators/${operatorId}/fx-leads`)
@@ -1248,41 +1300,94 @@ export default function OperatorDetailPage() {
 
       {activeTab === "application" && (
         <section className="rounded-2xl border border-[#dbe2de] bg-white p-6">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="font-brand text-xl font-bold text-[#17201c]">Application progress</h3>
-            {combinedSteps.length > 0 && (
-              <span className="rounded-full bg-[#eaf9f3] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#0d7d5f]">{completedStepsCount} of {combinedSteps.length} steps</span>
-            )}
-          </div>
-          {applicationProgress?.available === false && (
-            <p className="mt-2 text-sm text-[#68716d]">{applicationProgress.reason}</p>
-          )}
-          {combinedSteps.length === 0 ? (
-            <p className="mt-5 text-sm text-[#68716d]">Loading progress…</p>
+          {submissionSummary?.available ? (
+            <>
+              <h3 className="font-brand text-xl font-bold text-[#17201c]">Application</h3>
+              <p className="mt-2 text-sm text-[#68716d]">
+                Submitted {formatDate(submissionSummary.submittedAt || undefined)}.
+                {submissionSummary.approvedAt && ` Approved ${formatDate(submissionSummary.approvedAt)}.`}
+                {Boolean(submissionSummary.resubmissionCount) && ` ${submissionSummary.resubmissionCount} round${submissionSummary.resubmissionCount === 1 ? "" : "s"} of changes.`}
+              </p>
+              <div className="mt-6 overflow-x-auto">
+                <table className="min-w-[760px] w-full text-left text-sm">
+                  <thead className="text-[10px] uppercase tracking-[0.1em] text-[#78817d]">
+                    <tr>
+                      <th className="py-2 pr-4 font-bold">Section</th>
+                      <th className="py-2 pr-4 font-bold">Submitted details</th>
+                      <th className="py-2 pr-4 font-bold">Review</th>
+                      <th className="py-2 pr-4 font-bold">Reviewed by</th>
+                      <th className="py-2 pr-4 font-bold" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#edf1ef]">
+                    {SUBMISSION_SECTION_ORDER.map((key) => {
+                      const review = sectionReviews.find((section) => section.sectionKey === key)
+                      const details = submissionSummary.sections?.[key]
+                      return (
+                        <tr key={key}>
+                          <td className="py-4 pr-4 align-top font-bold text-[#17201c]">{SUBMISSION_SECTION_LABELS[key]}</td>
+                          <td className="py-4 pr-4 align-top text-[#36413d]">{details || "—"}</td>
+                          <td className="py-4 pr-4 align-top">
+                            {review?.status === "approved" ? (
+                              <span className="rounded-full bg-[#eaf9f3] px-2.5 py-1 text-[11px] font-bold text-[#0c6b50]">Approved</span>
+                            ) : review?.status === "needs_changes" ? (
+                              <span className="rounded-full bg-[#fff0ee] px-2.5 py-1 text-[11px] font-bold text-[#a43229]">Needs changes</span>
+                            ) : (
+                              <span className="rounded-full bg-[#fff6dc] px-2.5 py-1 text-[11px] font-bold text-[#8a6500]">Pending</span>
+                            )}
+                          </td>
+                          <td className="py-4 pr-4 align-top text-xs text-[#68716d]">
+                            {review?.reviewedBy ? <>{review.reviewedBy}{review.reviewedAt ? <>, {formatDate(review.reviewedAt)}</> : null}</> : "—"}
+                          </td>
+                          <td className="py-4 pr-4 align-top text-right">
+                            <Link href={`/dashboard/operators/onboarding/${operatorId}`} className="text-xs font-bold text-[#0d7d5f] hover:underline">View</Link>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           ) : (
-            <div className="mt-6 max-w-2xl">
-              {combinedSteps.map((step) => (
-                <div key={step.key} className="flex items-center justify-between gap-3 border-b border-[#edf1ef] py-3.5 first:pt-0 last:border-0 last:pb-0">
-                  <div className="flex items-center gap-3">
-                    {step.complete ? <CheckCircle2 className="size-5 shrink-0 text-[#0c6b50]" /> : <Circle className="size-5 shrink-0 text-[#cbd5d0]" />}
-                    <span className={`text-sm font-bold ${step.complete ? "text-[#17201c]" : "text-[#9aa39e]"}`}>{step.label}</span>
-                  </div>
-                  <span className="shrink-0 text-xs font-semibold text-[#9aa39e]">{step.completedAt ? formatDate(step.completedAt) : "Not started"}</span>
+            <>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-brand text-xl font-bold text-[#17201c]">Application progress</h3>
+                {combinedSteps.length > 0 && (
+                  <span className="rounded-full bg-[#eaf9f3] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#0d7d5f]">{completedStepsCount} of {combinedSteps.length} steps</span>
+                )}
+              </div>
+              {applicationProgress?.available === false && (
+                <p className="mt-2 text-sm text-[#68716d]">{applicationProgress.reason}</p>
+              )}
+              {combinedSteps.length === 0 ? (
+                <p className="mt-5 text-sm text-[#68716d]">Loading progress…</p>
+              ) : (
+                <div className="mt-6 max-w-2xl">
+                  {combinedSteps.map((step) => (
+                    <div key={step.key} className="flex items-center justify-between gap-3 border-b border-[#edf1ef] py-3.5 first:pt-0 last:border-0 last:pb-0">
+                      <div className="flex items-center gap-3">
+                        {step.complete ? <CheckCircle2 className="size-5 shrink-0 text-[#0c6b50]" /> : <Circle className="size-5 shrink-0 text-[#cbd5d0]" />}
+                        <span className={`text-sm font-bold ${step.complete ? "text-[#17201c]" : "text-[#9aa39e]"}`}>{step.label}</span>
+                      </div>
+                      <span className="shrink-0 text-xs font-semibold text-[#9aa39e]">{step.completedAt ? formatDate(step.completedAt) : "Not started"}</span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          )}
-          {applicationProgress && !applicationProgress.submitted && applicationProgress.available !== false && (
-            <div className="mt-6 flex max-w-2xl items-start gap-2 rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4 text-sm text-[#68716d]">
-              <FileText className="mt-0.5 size-4 shrink-0 text-[#9aa39e]" />
-              Not submitted yet. Review opens once they finish every step.
-            </div>
-          )}
-          {applicationProgress?.submitted && (
-            <div className="mt-6 flex max-w-2xl items-start gap-2 rounded-xl border border-[#cfeee0] bg-[#eaf9f3] p-4 text-sm text-[#0c6b50]">
-              <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
-              Application submitted. Review it from the Compliance tab or the onboarding queue.
-            </div>
+              )}
+              {applicationProgress && !applicationProgress.submitted && applicationProgress.available !== false && (
+                <div className="mt-6 flex max-w-2xl items-start gap-2 rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4 text-sm text-[#68716d]">
+                  <FileText className="mt-0.5 size-4 shrink-0 text-[#9aa39e]" />
+                  Not submitted yet. Review opens once they finish every step.
+                </div>
+              )}
+              {applicationProgress?.submitted && (
+                <div className="mt-6 flex max-w-2xl items-start gap-2 rounded-xl border border-[#cfeee0] bg-[#eaf9f3] p-4 text-sm text-[#0c6b50]">
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+                  Application submitted. Review it from the Compliance tab or the onboarding queue.
+                </div>
+              )}
+            </>
           )}
         </section>
       )}
@@ -1303,28 +1408,104 @@ export default function OperatorDetailPage() {
               </Link>
             )}
           </div>
-          <div className="mt-6 grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4">
-              <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">Verification status</div>
-              <div className="mt-3"><VerificationPill status={verificationStatus} /></div>
+
+          {complianceSummary && (
+            <div className={`mt-6 flex items-start gap-3 rounded-xl p-4 text-sm ${
+              complianceSummary.overallStatus === "compliant" ? "border border-[#cfeee0] bg-[#eaf9f3] text-[#0c6b50]"
+              : complianceSummary.overallStatus === "action_needed" ? "border border-[#f1d2cd] bg-[#fff7f5] text-[#8f3028]"
+              : "border border-[#edf1ef] bg-[#f9fbfa] text-[#68716d]"
+            }`}>
+              {complianceSummary.overallStatus === "compliant" ? <CheckCircle2 className="mt-0.5 size-5 shrink-0" /> : <ShieldAlert className="mt-0.5 size-5 shrink-0" />}
+              <div>
+                <p className="font-bold">
+                  {complianceSummary.overallStatus === "compliant" ? "Compliant" : complianceSummary.overallStatus === "action_needed" ? "Action needed" : "Review pending"}
+                </p>
+                <p className="mt-0.5">
+                  {complianceSummary.overallStatus === "compliant"
+                    ? "All checks passed."
+                    : complianceSummary.pendingChanges > 0
+                      ? `${complianceSummary.pendingChanges} section${complianceSummary.pendingChanges === 1 ? "" : "s"} flagged for changes.`
+                      : complianceSummary.duplicateFlags > 0
+                        ? `${complianceSummary.duplicateFlags} possible duplicate match${complianceSummary.duplicateFlags === 1 ? "" : "es"} found.`
+                        : "Not every check has been reviewed yet."}
+                  {complianceSummary.licenceDaysLeft !== null && (
+                    complianceSummary.licenceDaysLeft < 0
+                      ? ` Licence expired ${Math.abs(complianceSummary.licenceDaysLeft)} day${Math.abs(complianceSummary.licenceDaysLeft) === 1 ? "" : "s"} ago.`
+                      : ` Next licence expiry in ${complianceSummary.licenceDaysLeft} day${complianceSummary.licenceDaysLeft === 1 ? "" : "s"}.`
+                  )}
+                </p>
+              </div>
             </div>
-            <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4">
-              <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">Access</div>
-              <div className="mt-3 text-sm font-bold text-[#17201c]">{operator.closedAt ? "Closed" : operator.isActive ? "Active" : "Suspended"}</div>
+          )}
+
+          <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_280px]">
+            <div className="overflow-hidden rounded-xl border border-[#edf1ef]">
+              <table className="min-w-[640px] w-full text-left text-sm">
+                <thead className="bg-[#f7f9f8] text-[10px] uppercase tracking-[0.1em] text-[#78817d]">
+                  <tr>
+                    <th className="px-4 py-3 font-bold">Check</th>
+                    <th className="px-4 py-3 font-bold">Detail</th>
+                    <th className="px-4 py-3 font-bold">Status</th>
+                    <th className="px-4 py-3 font-bold">Checked</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#edf1ef]">
+                  {!complianceSummary || complianceSummary.checks.length === 0 ? (
+                    <tr><td colSpan={4} className="px-4 py-8 text-center text-sm text-[#7b8580]">Nothing on file to check yet.</td></tr>
+                  ) : (
+                    complianceSummary.checks.map((check) => (
+                      <tr key={check.key}>
+                        <td className="px-4 py-4 align-top font-bold text-[#17201c]">{check.label}</td>
+                        <td className="px-4 py-4 align-top text-[#36413d]">{check.detail}</td>
+                        <td className="px-4 py-4 align-top">
+                          {check.status === "approved" ? (
+                            <span className="rounded-full bg-[#eaf9f3] px-2.5 py-1 text-[11px] font-bold text-[#0c6b50]">Verified</span>
+                          ) : check.status === "needs_changes" ? (
+                            <span className="rounded-full bg-[#fff0ee] px-2.5 py-1 text-[11px] font-bold text-[#a43229]">Needs changes</span>
+                          ) : check.status === "pending" ? (
+                            <span className="rounded-full bg-[#fff6dc] px-2.5 py-1 text-[11px] font-bold text-[#8a6500]">Pending</span>
+                          ) : (
+                            <span className="rounded-full bg-[#edf3f0] px-2.5 py-1 text-[11px] font-bold text-[#68716d]">Not reviewed</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-4 align-top text-xs text-[#68716d]">{check.checkedAt ? formatDate(check.checkedAt) : "—"}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
-            {operator.nahconId && <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4"><div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">NAHCON</div><div className="mt-3 text-sm font-bold text-[#17201c]">{operator.nahconId}</div></div>}
-            {operator.bdcLicense && <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4"><div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">CBN BDC Licence</div><div className="mt-3 text-sm font-bold text-[#17201c]">{operator.bdcLicense}</div></div>}
-            {operator.partnerType === "exchange-agent" && (
+
+            <div className="space-y-4">
               <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4">
-                <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">CBN Directory Status</div>
-                <div className="mt-3 text-sm font-bold text-[#0c6b50]">
-                  {operator.cbn_license_verified ? "Verified & Listed in FX Finder" : "Unverified (Hidden from FX Finder)"}
+                <h4 className="text-sm font-bold text-[#17201c]">Monitoring</h4>
+                <div className="mt-3 space-y-2.5 text-sm">
+                  <div className="flex items-center justify-between gap-2"><span className="text-[#68716d]">Expiry reminders</span><span className="font-bold text-[#17201c]">{complianceSummary?.reminders.count ? `${complianceSummary.reminders.count} sent` : "None sent"}</span></div>
+                  <div className="flex items-center justify-between gap-2"><span className="text-[#68716d]">Pending changes</span><span className="font-bold text-[#17201c]">{complianceSummary?.pendingChanges || "None"}</span></div>
+                  <div className="flex items-center justify-between gap-2"><span className="text-[#68716d]">Duplicate flags</span><span className={`font-bold ${complianceSummary?.duplicateFlags ? "text-[#a43229]" : "text-[#17201c]"}`}>{complianceSummary?.duplicateFlags || "None"}</span></div>
                 </div>
               </div>
-            )}
-            {operator.telecomPermit && <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4"><div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">Telecom permit</div><div className="mt-3 text-sm font-bold text-[#17201c]">{operator.telecomPermit}</div></div>}
-            {operator.transportReg && <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4"><div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">Transport reg</div><div className="mt-3 text-sm font-bold text-[#17201c]">{operator.transportReg}</div></div>}
-            {operator.capacity && <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4"><div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">Capacity</div><div className="mt-3 text-sm font-bold text-[#17201c]">{operator.capacity}</div></div>}
+              <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4">
+                <h4 className="text-sm font-bold text-[#17201c]">Account control</h4>
+                <p className="mt-1 text-xs leading-5 text-[#68716d]">Suspending pauses packages and withdrawals.</p>
+                <button type="button" disabled={accountActionLoading || Boolean(operator.closedAt)} onClick={() => void toggleAccountStatus()} className={`mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-bold disabled:opacity-60 ${operator.isActive ? "border-[#f4d0ca] bg-white text-[#a43229] hover:bg-[#fff0ee]" : "border-[#07845f] bg-white text-[#0c6b50] hover:bg-[#eaf9f3]"}`}>
+                  <Power className="size-3.5" /> {operator.closedAt ? "Permanently closed" : operator.isActive ? "Suspend partner" : "Reactivate partner"}
+                </button>
+              </div>
+              {(operator.partnerType === "exchange-agent" || operator.capacity) && (
+                <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4">
+                  <h4 className="text-sm font-bold text-[#17201c]">Additional details</h4>
+                  <div className="mt-3 space-y-2.5 text-sm">
+                    {operator.partnerType === "exchange-agent" && (
+                      <div className="flex items-center justify-between gap-2"><span className="text-[#68716d]">CBN directory</span><span className="font-bold text-[#17201c]">{operator.cbn_license_verified ? "Listed" : "Unlisted"}</span></div>
+                    )}
+                    {operator.capacity && (
+                      <div className="flex items-center justify-between gap-2"><span className="text-[#68716d]">Capacity</span><span className="font-bold text-[#17201c]">{operator.capacity}</span></div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {operator.verificationStatus === "under_review" && operator.id && <ReviewOnboardingEvidence operatorId={String(operator.id)} />}
