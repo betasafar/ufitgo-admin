@@ -111,6 +111,12 @@ function sectionStatusLabel(status: Section["status"]) {
   return "Pending"
 }
 
+function formatReviewedAt(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ""
+  return date.toLocaleString("en-NG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
+}
+
 // Lists every not-yet-approved section (pending or already flagged) as a checkable row with an
 // editable comment box. Checking a still-pending row lets the admin flag it right here too;
 // unchecking (or never checking) a row leaves it untouched. Submitting persists a
@@ -722,6 +728,11 @@ export default function ReviewOnboardingApplicationPage() {
 
           {flaggingKey === selected ? (
             <div className="space-y-3">
+              {currentSection?.status === "approved" && (
+                <p className="rounded-lg border border-[#f1e0a9] bg-[#fff6dc] px-3 py-2 text-xs font-semibold text-[#8a6500]">
+                  This reverses the existing approval back to Needs changes.
+                </p>
+              )}
               <label className="block text-sm font-bold text-[#17201c]">
                 Message to partner <span className="text-[#a43229]">(required)</span>
                 <textarea
@@ -746,6 +757,24 @@ export default function ReviewOnboardingApplicationPage() {
                   {sectionBusyKey === selected ? "Saving…" : "Flag section"}
                 </button>
               </div>
+            </div>
+          ) : currentSection?.status === "approved" ? (
+            <div className="space-y-2">
+              <div className="rounded-lg border border-[#cfeee0] bg-[#eaf9f3] p-3 text-xs text-[#0c6b50]">
+                <p className="font-bold uppercase tracking-[0.06em]">Approved</p>
+                <p className="mt-1 text-[#0c6b50]">
+                  {currentSection.reviewedBy ? `By ${currentSection.reviewedBy}` : "Approved"}
+                  {currentSection.reviewedAt ? ` · ${formatReviewedAt(currentSection.reviewedAt)}` : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={sectionBusyKey === selected}
+                onClick={() => openFlag(selected)}
+                className="text-xs font-bold text-[#68716d] hover:text-[#a43229] hover:underline disabled:opacity-60"
+              >
+                Reopen this section
+              </button>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2">
