@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { PaginationBar } from "@/components/ui/pagination-bar"
+import { AppSelect } from "@/components/ui/app-select"
 import Link from "next/link"
-import { Download, Plus, Search, ShieldAlert, ShieldCheck } from "lucide-react"
+import { Download, Plus, Search, ShieldAlert, ShieldCheck, Users } from "lucide-react"
 
 type OperatorRecord = {
   id?: string | number
@@ -309,39 +310,23 @@ export default function OperatorsPage() {
         </nav>
       </div>
 
-      <div className="rounded-xl border border-[#dbe2de] bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap gap-2">
-          {partnerTypeOptions.map((option) => {
-            const isActive = partnerFilter === option.value
-            return (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => selectPartnerFilter(option.value)}
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-2 text-sm font-bold transition ${
-                  isActive
-                    ? "border-[#0d7d5f] bg-[#eaf9f3] text-[#0d7d5f]"
-                    : "border-[#d9dfdc] bg-white text-[#44544e] hover:bg-[#eef4f1]"
-                }`}
-              >
-                <span>{option.label}</span>
-                <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${isActive ? "bg-white text-[#0d7d5f]" : "bg-[#edf3f0] text-[#4f5d58]"}`}>
-                  {partnerCounts[option.value] ?? 0}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-      
       <section className="rounded-xl border border-[#dbe2de] bg-white p-4 shadow-sm sm:p-5">
-        <div className="relative w-full max-w-xl">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7b8580]" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search partners, CAC, licence no." className="h-11 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] pl-10 pr-3 text-sm text-[#17201c] outline-none ring-0 transition focus:border-[#0d7d5f]" />
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <div className="relative w-full max-w-xl flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7b8580]" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search partners, CAC, licence no." className="h-11 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] pl-10 pr-3 text-sm text-[#17201c] outline-none ring-0 transition focus:border-[#0d7d5f]" />
+          </div>
+          <AppSelect
+            value={partnerFilter}
+            onValueChange={(value) => selectPartnerFilter(value as (typeof partnerTypeOptions)[number]["value"])}
+            options={partnerTypeOptions.map((option) => ({ value: option.value, label: `${option.label} (${partnerCounts[option.value] ?? 0})` }))}
+            icon={<Users className="size-4" />}
+            className="sm:w-60"
+            aria-label="Filter by partner type"
+            showOptionLabel
+          />
         </div>
       </section>
-
-
 
       <section className="overflow-hidden rounded-xl border border-[#dbe2de] bg-white shadow-sm">
         <div className="overflow-x-auto">
