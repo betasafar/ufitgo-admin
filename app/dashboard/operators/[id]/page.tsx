@@ -127,6 +127,9 @@ type OperatorRecord = {
   state?: string
   address?: string
   description?: string
+  tradingName?: string
+  cacNumber?: string
+  foundedAt?: number | string
   nahconId?: string
   capacity?: string | number
   transportReg?: string
@@ -322,6 +325,9 @@ function normalizeOperatorDetail(detail: any, operatorId: string): OperatorRecor
     state: pick(detail?.state, detail?.location),
     address: pick(detail?.address, detail?.physicalAddress),
     description: pick(detail?.description, detail?.bio),
+    tradingName: pick(detail?.tradingName, detail?.trading_name),
+    cacNumber: pick(detail?.cacNumber, detail?.cac_number),
+    foundedAt: pick(detail?.foundedAt, detail?.founded_at),
     nahconId: pick(detail?.nahconId, detail?.nahcon_id),
     capacity: pick(detail?.capacity, detail?.operatorCapacity),
     transportReg: pick(detail?.transportReg, detail?.transport_reg),
@@ -834,6 +840,18 @@ export default function OperatorDetailPage() {
                 <div className="flex items-start gap-3"><CalendarDays className="mt-0.5 size-4 text-[#66716c]" /> <span>Joined {formatDate(operator.createdAt)}</span></div>
               </div>
             </section>
+
+            {(operator.tradingName || operator.cacNumber || operator.foundedAt || operator.description) && (
+              <section className="rounded-2xl border border-[#dbe2de] bg-white p-5">
+                <h3 className="font-brand text-lg font-bold text-[#17201c]">Company details</h3>
+                <div className="mt-4 space-y-3 text-sm text-[#68716d]">
+                  {operator.tradingName && <div className="flex items-start gap-3"><Building2 className="mt-0.5 size-4 text-[#66716c]" /> <span>Trading as {operator.tradingName}</span></div>}
+                  {operator.cacNumber && <div className="flex items-start gap-3"><FileText className="mt-0.5 size-4 text-[#66716c]" /> <span>CAC: {operator.cacNumber}</span></div>}
+                  {Boolean(operator.foundedAt) && <div className="flex items-start gap-3"><CalendarDays className="mt-0.5 size-4 text-[#66716c]" /> <span>Founded {operator.foundedAt}</span></div>}
+                </div>
+                {operator.description && <p className="mt-4 border-t border-[#edf1ef] pt-4 text-sm leading-6 text-[#4d5d59]">{operator.description}</p>}
+              </section>
+            )}
 
             <OperatorDocumentContacts operatorId={String(operatorId)} />
 
