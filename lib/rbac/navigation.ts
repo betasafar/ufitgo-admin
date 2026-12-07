@@ -86,6 +86,7 @@ export const ADMIN_NAVIGATION: AdminNavigationGroup[] = [
       { label: "Payments", href: "/dashboard/payments", icon: CreditCard, permissions: ["payments.read"], available: true },
       { label: "Commissions", href: "/dashboard/commissions", icon: Banknote, permissions: ["commissions.manage"], available: true },
       { label: "Operator payout routing", href: "/dashboard/settlement-policy", icon: Landmark, permissions: ["settlements.manage"], available: true },
+      { label: "Manual payout queue", href: "/dashboard/payout-queue", icon: ListChecks, permissions: ["settlements.manage"], available: true },
     ],
   },
   {

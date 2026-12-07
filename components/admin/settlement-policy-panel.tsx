@@ -48,6 +48,36 @@ function statusClass(ready: boolean) {
     : "bg-[#fff4df] text-[#8b5a00]"
 }
 
+const ROUTES: { mode: Policy["mode"]; label: string; description: string }[] = [
+  { mode: "IN_APP_WALLET", label: "Operator wallet", description: "Credited to the operator's in-app wallet. They withdraw it themselves." },
+  { mode: "DIRECT_BANK", label: "Direct bank", description: "Sent straight to the operator's bank account." },
+  { mode: "MANUAL", label: "Manual admin payout", description: "Held in the manual payout queue for an admin to review and pay." },
+]
+
+const ROUTE_LABELS = Object.fromEntries(ROUTES.map((route) => [route.mode, route.label])) as Record<Policy["mode"], string>
+
+function isRouteReady(readiness: Readiness, mode: Policy["mode"]) {
+  if (mode === "IN_APP_WALLET") return readiness.wallet.ready
+  if (mode === "MANUAL") return readiness.manual.ready
+  return readiness.directBank.ready
+}
+
+function readyLabel(ready: boolean | undefined) {
+  if (ready === undefined) return "Checking"
+  return ready ? "Ready" : "Not ready"
+}
+
+function notReadyReason(readiness: Readiness, mode: Policy["mode"]) {
+  if (mode === "IN_APP_WALLET") {
+    const missing = [
+      !readiness.wallet.creditWorkerEnabled && "the credit worker",
+      !readiness.wallet.idempotencyVerified && "verified idempotency",
+    ].filter(Boolean)
+    return missing.length > 0 ? `Needs ${missing.join(" and ")}.` : "Not ready yet."
+  }
+  return mode === "MANUAL" ? "Manual payouts are not ready yet." : "Direct-bank settlement is not verified yet."
+}
+
 export function SettlementPolicyPanel() {
   const [policies, setPolicies] = useState<Policy[] | null>(null)
   const [readiness, setReadiness] = useState<Readiness | null>(null)
@@ -120,122 +150,135 @@ export function SettlementPolicyPanel() {
     }
   }
 
-  const modeReady = mode === "IN_APP_WALLET" ? readiness?.wallet.ready : mode === "MANUAL" ? readiness?.manual.ready : readiness?.directBank.ready
+  const now = Date.now()
+  const live = (policies ?? []).filter((policy) => !policy.cancelledAt)
+  const active = live
+    .filter((policy) => new Date(policy.effectiveAt).getTime() <= now)
+    .sort((a, b) => new Date(b.effectiveAt).getTime() - new Date(a.effectiveAt).getTime())[0]
+  const upcoming = live
+    .filter((policy) => new Date(policy.effectiveAt).getTime() > now)
+    .sort((a, b) => new Date(a.effectiveAt).getTime() - new Date(b.effectiveAt).getTime())[0]
+
+  const modeReady = readiness ? isRouteReady(readiness, mode) : undefined
   const canSchedule = readiness?.centralPolicyEnabled === true && modeReady === true
 
   return (
-    <div className="space-y-4">
-      <section className="rounded-2xl border border-[#dbe2de] bg-white p-5 shadow-sm sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 className="font-brand text-lg font-bold text-[#17201c]">How operators receive their share</h2>
-            <p className="mt-1 text-sm text-[#68716d]">Applies to new payments. Existing payments keep their original route.</p>
-          </div>
-          <Link
-            href="/dashboard/settings?tab=fees&collapsedFees=early-exit,ufitflex-withdrawals,wefit-save,pilgrim-fx,halal-lock,intelligence,kyc-tiers,plan-check,auto-save,face-check,post-change-cap,grace-period,drop-threshold"
-            className="rounded-lg border border-[#cfe0d8] bg-[#f4faf7] px-3 py-2 text-sm font-bold text-[#08734f] hover:bg-[#eaf7f1]"
-          >
-            Set who pays card fees
-          </Link>
+    <section className="rounded-2xl border border-[#dbe2de] bg-white p-5 shadow-sm sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-[#07845f]">Step 1</p>
+          <h2 className="mt-1 font-brand text-lg font-bold text-[#17201c]">Where the operator&apos;s share goes</h2>
+          <p className="mt-1 text-sm text-[#68716d]">Applies to new payments only. Existing payments keep their original route.</p>
         </div>
-        <p className="mt-4 rounded-lg bg-[#f5f8f6] px-3 py-2 text-sm text-[#52605a]">
-          This controls operator payouts—not whether the customer or UfitGo pays the card fee.
-        </p>
+        <Link
+          href="/dashboard/settings?tab=fees&collapsedFees=early-exit,ufitflex-withdrawals,wefit-save,pilgrim-fx,halal-lock,intelligence,kyc-tiers,plan-check,auto-save,face-check,post-change-cap,grace-period,drop-threshold"
+          className="text-sm font-semibold text-[#08734f] underline-offset-2 hover:underline"
+        >
+          Looking for card fees?
+        </Link>
+      </div>
 
-        <div className="mt-4 grid gap-2 sm:grid-cols-3">
-          <div className="rounded-lg border border-[#e5eae7] p-3">
-            <p className="text-xs text-[#68716d]">Central policy</p>
-            <span className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${readiness ? statusClass(readiness.centralPolicyEnabled) : "bg-[#f0f2f1] text-[#68716d]"}`}>
-              {readiness ? readiness.centralPolicyEnabled ? "Enabled" : "Disabled" : "Checking"}
-            </span>
-          </div>
-          <div className="rounded-lg border border-[#e5eae7] p-3">
-            <p className="text-xs text-[#68716d]">Operator wallet</p>
-            <span className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${readiness ? statusClass(readiness.wallet.ready) : "bg-[#f0f2f1] text-[#68716d]"}`}>
-              {readiness ? readiness.wallet.ready ? "Ready" : "Not ready" : "Checking"}
-            </span>
-          </div>
-          <div className="rounded-lg border border-[#e5eae7] p-3">
-            <p className="text-xs text-[#68716d]">Direct bank</p>
-            <span className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${readiness ? statusClass(readiness.directBank.ready) : "bg-[#f0f2f1] text-[#68716d]"}`}>
-              {readiness ? readiness.directBank.ready ? "Ready" : "Not ready" : "Checking"}
-            </span>
-          </div>
-        </div>
-        {readinessError && <p role="status" className="mt-3 text-sm text-amber-800">{readinessError} The server will still enforce readiness checks.</p>}
-      </section>
-
-      <section className="rounded-2xl border border-[#dbe2de] bg-white p-5 shadow-sm sm:p-6">
-        <h3 className="font-bold text-[#17201c]">Schedule a change</h3>
-        <p className="mt-1 text-sm text-[#68716d]">Changes take effect at the selected time. A reason is saved for audit.</p>
-        <form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={(event) => {
-          event.preventDefault()
-          const time = new Date(effectiveAt)
-          if (!effectiveAt || !Number.isFinite(time.getTime()) || time.getTime() < Date.now() + 300000) {
-            setError("Choose a date and time at least five minutes from now.")
-            return
-          }
-          void submit("", { mode, effectiveAt: time.toISOString(), reason })
-        }}>
-          <label className="text-sm font-medium text-[#42504a]">Payout route
-            <select className="mt-1 block w-full rounded-lg border border-[#d3dad7] bg-white p-2.5 text-[#17201c]" value={mode} onChange={(e) => setMode(e.target.value as Policy["mode"])}>
-              <option value="IN_APP_WALLET">Operator wallet</option>
-              <option value="DIRECT_BANK">Direct bank</option>
-              <option value="MANUAL">Manual admin payout (not ready)</option>
-            </select>
-          </label>
-          <label className="text-sm font-medium text-[#42504a]">Effective date and time
-            <input required type="datetime-local" className="mt-1 block w-full rounded-lg border border-[#d3dad7] bg-white p-2.5 text-[#17201c]" value={effectiveAt} onChange={(e) => setEffectiveAt(e.target.value)} />
-          </label>
-          <label className="text-sm font-medium text-[#42504a] md:col-span-2">Audit reason
-            <input required minLength={10} maxLength={1000} className="mt-1 block w-full rounded-lg border border-[#d3dad7] bg-white p-2.5 text-[#17201c]" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At least 10 characters" />
-          </label>
-          <div className="md:col-span-2">
-            <button disabled={busy || !canSchedule} className="rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
-              {busy ? "Saving…" : "Schedule payout route"}
-            </button>
-            {readiness && !readiness.centralPolicyEnabled && <p className="mt-2 text-xs text-[#68716d]">Central policy is disabled on this service.</p>}
-            {readiness && readiness.centralPolicyEnabled && modeReady === false && (
-              <p className="mt-2 text-xs text-[#68716d]">
-                {mode === "IN_APP_WALLET"
-                  ? `Wallet route needs ${readiness.wallet.creditWorkerEnabled ? "" : "the credit worker"}${!readiness.wallet.creditWorkerEnabled && !readiness.wallet.idempotencyVerified ? " and " : ""}${readiness.wallet.idempotencyVerified ? "" : "verified idempotency"} enabled.`
-                  : mode === "MANUAL" ? "Manual admin payouts are not ready yet." : "Direct-bank settlement is not verified yet."}
+      <div className="mt-4 rounded-xl border border-[#e5eae7] bg-[#f7faf8] p-4">
+        <p className="text-xs text-[#68716d]">Current route</p>
+        {policyError && <p role="alert" className="mt-1 text-sm text-red-700">{policyError}</p>}
+        {!policyError && policies === null && <p className="mt-1 text-sm text-[#68716d]">Loading…</p>}
+        {!policyError && policies !== null && (
+          <>
+            <p className="mt-1 text-lg font-bold text-[#17201c]">
+              {active ? ROUTE_LABELS[active.mode] : "Each operator's own setting"}
+            </p>
+            <p className="text-xs text-[#68716d]">
+              {active ? `Since ${new Date(active.effectiveAt).toLocaleString()}` : "No central route has been set yet."}
+            </p>
+            {upcoming && (
+              <p className="mt-3 rounded-lg bg-[#fff4df] px-3 py-2 text-sm text-[#8b5a00]">
+                Switching to <strong>{ROUTE_LABELS[upcoming.mode]}</strong> on {new Date(upcoming.effectiveAt).toLocaleString()}.
               </p>
             )}
-          </div>
-        </form>
-        {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-      </section>
+          </>
+        )}
+        {readiness && !readiness.centralPolicyEnabled && (
+          <p className="mt-3 text-sm text-[#8b5a00]">Central routing is switched off on the server, so new changes can&apos;t be scheduled.</p>
+        )}
+        {readinessError && <p role="status" className="mt-3 text-sm text-amber-800">{readinessError} The server still enforces readiness checks.</p>}
+      </div>
 
-      <section className="rounded-2xl border border-[#dbe2de] bg-white p-5 shadow-sm sm:p-6">
-        <h3 className="font-bold text-[#17201c]">Policy history</h3>
-        {policyError && <p role="alert" className="mt-3 text-sm text-red-700">{policyError}</p>}
-        {policies === null && !policyError && <p className="mt-3 text-sm text-[#68716d]">Loading history…</p>}
-        {policies?.length === 0 && !policyError && <p className="mt-3 text-sm text-[#68716d]">No central policy yet. Operator settings remain in effect.</p>}
-        <div className="mt-3 space-y-2">
-          {policies?.map((policy) => {
-            const isFuture = new Date(policy.effectiveAt).getTime() > Date.now()
-            const status = policy.cancelledAt ? "Cancelled" : isFuture ? "Scheduled" : "Effective or superseded"
-            return (
-              <details key={policy.id} className="rounded-lg border border-[#e5eae7] p-3 text-sm">
-                <summary className="flex cursor-pointer flex-wrap items-center gap-2 font-semibold text-[#17201c]">
-                  {policy.mode === "IN_APP_WALLET" ? "Operator wallet" : policy.mode === "MANUAL" ? "Manual admin payout" : "Direct bank"}
-                  <span className="font-normal text-[#68716d]">{new Date(policy.effectiveAt).toLocaleString()}</span>
-                  <span className="ml-auto rounded-full bg-[#f0f2f1] px-2 py-1 text-xs">{status}</span>
-                </summary>
-                <p className="mt-2 text-[#68716d]">{policy.actor} · {policy.reason}</p>
-                {policy.cancelledAt && <p className="mt-1 text-[#68716d]">Cancelled by {policy.cancelledBy}: {policy.cancelReason}</p>}
-                {!policy.cancelledAt && isFuture && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <input aria-label="Cancellation reason" minLength={10} maxLength={1000} className="min-w-60 flex-1 rounded-lg border border-[#d3dad7] p-2" placeholder="Cancellation reason (at least 10 characters)" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
-                    <button type="button" disabled={busy || cancelReason.trim().length < 10} className="rounded-lg border px-3 py-2 disabled:opacity-50" onClick={() => void submit(`/${encodeURIComponent(policy.id)}/cancel`, { reason: cancelReason })}>Cancel scheduled change</button>
-                  </div>
-                )}
-              </details>
-            )
-          })}
+      <form className="mt-5 space-y-4" onSubmit={(event) => {
+        event.preventDefault()
+        const time = new Date(effectiveAt)
+        if (!effectiveAt || !Number.isFinite(time.getTime()) || time.getTime() < Date.now() + 300000) {
+          setError("Choose a date and time at least five minutes from now.")
+          return
+        }
+        void submit("", { mode, effectiveAt: time.toISOString(), reason })
+      }}>
+        <fieldset>
+          <legend className="text-sm font-bold text-[#17201c]">Change route</legend>
+          <div className="mt-2 grid gap-2 md:grid-cols-3">
+            {ROUTES.map((route) => {
+              const ready = readiness ? isRouteReady(readiness, route.mode) : undefined
+              const selected = mode === route.mode
+              return (
+                <label key={route.mode} className={`cursor-pointer rounded-xl border p-3 text-sm ${selected ? "border-[#07845f] bg-[#f4faf7]" : "border-[#e5eae7] hover:bg-[#f7faf8]"}`}>
+                  <span className="flex items-center gap-2">
+                    <input type="radio" name="route" value={route.mode} checked={selected} onChange={() => setMode(route.mode)} />
+                    <span className="font-bold text-[#17201c]">{route.label}</span>
+                    <span className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-bold ${ready === undefined ? "bg-[#f0f2f1] text-[#68716d]" : statusClass(ready)}`}>
+                      {readyLabel(ready)}
+                    </span>
+                  </span>
+                  <span className="mt-1 block text-[#68716d]">{route.description}</span>
+                  {readiness && ready === false && <span className="mt-1 block text-xs text-[#8b5a00]">{notReadyReason(readiness, route.mode)}</span>}
+                </label>
+              )
+            })}
+          </div>
+        </fieldset>
+        <div className="grid gap-3 md:grid-cols-2">
+          <label className="text-sm font-medium text-[#42504a]">Starts on
+            <input required type="datetime-local" className="mt-1 block w-full rounded-lg border border-[#d3dad7] bg-white p-2.5 text-[#17201c]" value={effectiveAt} onChange={(e) => setEffectiveAt(e.target.value)} />
+          </label>
+          <label className="text-sm font-medium text-[#42504a]">Reason (for audit)
+            <input required minLength={10} maxLength={1000} className="mt-1 block w-full rounded-lg border border-[#d3dad7] bg-white p-2.5 text-[#17201c]" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="At least 10 characters" />
+          </label>
         </div>
-      </section>
-    </div>
+        <button type="submit" disabled={busy || !canSchedule} className="rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
+          {busy ? "Saving…" : "Schedule change"}
+        </button>
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      </form>
+
+      {policies && policies.length > 0 && (
+        <details className="mt-5 border-t border-[#e5eae7] pt-4">
+          <summary className="cursor-pointer text-sm font-bold text-[#17201c]">Change history ({policies.length})</summary>
+          <ul className="mt-3 space-y-2">
+            {policies.map((policy) => {
+              const isFuture = new Date(policy.effectiveAt).getTime() > now
+              let historyStatus = "Past"
+              if (policy.cancelledAt) historyStatus = "Cancelled"
+              else if (isFuture) historyStatus = "Scheduled"
+              else if (policy.id === active?.id) historyStatus = "Active"
+              return (
+                <li key={policy.id} className="rounded-lg border border-[#e5eae7] p-3 text-sm">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-[#17201c]">{ROUTE_LABELS[policy.mode]}</span>
+                    <span className="text-[#68716d]">{new Date(policy.effectiveAt).toLocaleString()}</span>
+                    <span className="ml-auto rounded-full bg-[#f0f2f1] px-2 py-1 text-xs">{historyStatus}</span>
+                  </div>
+                  <p className="mt-1 text-[#68716d]">{policy.actor} · {policy.reason}</p>
+                  {policy.cancelledAt && <p className="mt-1 text-[#68716d]">Cancelled by {policy.cancelledBy}: {policy.cancelReason}</p>}
+                  {!policy.cancelledAt && isFuture && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <input aria-label="Cancellation reason" minLength={10} maxLength={1000} className="min-w-60 flex-1 rounded-lg border border-[#d3dad7] p-2" placeholder="Why cancel? (at least 10 characters)" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
+                      <button type="button" disabled={busy || cancelReason.trim().length < 10} className="rounded-lg border px-3 py-2 disabled:opacity-50" onClick={() => void submit(`/${encodeURIComponent(policy.id)}/cancel`, { reason: cancelReason })}>Cancel change</button>
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </details>
+      )}
+    </section>
   )
 }

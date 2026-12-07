@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Star,
   Trash2,
+  X,
 } from "lucide-react"
 
 interface PilgrimReviewRecord {
@@ -24,6 +25,7 @@ interface PilgrimReviewRecord {
   tags: string[]
   isVerifiedBooking: boolean
   operatorReply?: string | null
+  collectionMethod?: string | null
   status?: "APPROVED" | "HIDDEN" | "PENDING"
   visibleToOperator?: boolean
   createdAt: string
@@ -34,18 +36,21 @@ interface ReviewSummaryPayload {
   totalReviews: number
   verifiedCount: number
   recommendPercent: number
+  ratingBreakdown?: Record<"5" | "4" | "3" | "2" | "1", number>
   topTags: Array<{ tag: string; count: number }>
   reviews: PilgrimReviewRecord[]
 }
 
 const PRESET_TAGS = [
-  "🕋 Hotel close to Haram",
-  "🛂 Fast Visa & Nusuk",
-  "🤝 Honest & transparent",
-  "🚌 Smooth transport",
-  "📖 Great Mutawwif / Scholar",
-  "🍽️ Good Nigerian meals",
+  "Hotel close to Haram",
+  "Fast visa & Nusuk",
+  "Honest & transparent",
+  "Smooth transport",
+  "Great mutawwif",
+  "Good Nigerian meals",
 ]
+
+const COLLECTION_METHODS = ["Concierge call", "WhatsApp", "In-app", "Email", "Other"]
 
 interface OperatorReviewsAdminPanelProps {
   operatorId: string | number
@@ -65,12 +70,14 @@ export function OperatorReviewsAdminPanel({
   const [replyDraft, setReplyDraft] = useState("")
 
   // New concierge-logged testimonial state
+  const [showLogModal, setShowLogModal] = useState(false)
   const [pilgrimName, setPilgrimName] = useState("")
   const [selectedPkgId, setSelectedPkgId] = useState("")
   const [rating, setRating] = useState(5)
+  const [collectionMethod, setCollectionMethod] = useState(COLLECTION_METHODS[0])
   const [selectedTags, setSelectedTags] = useState<string[]>([
-    "🕋 Hotel close to Haram",
-    "🤝 Honest & transparent",
+    "Hotel close to Haram",
+    "Honest & transparent",
   ])
   const [reviewText, setReviewText] = useState("")
   const [operatorReplyText, setOperatorReplyText] = useState("")
@@ -129,6 +136,7 @@ export function OperatorReviewsAdminPanel({
             tags: selectedTags,
             review: reviewText.trim(),
             operatorReply: operatorReplyText.trim() || undefined,
+            collectionMethod,
             isVerifiedBooking: true,
           }),
         },
@@ -137,6 +145,11 @@ export function OperatorReviewsAdminPanel({
         setPilgrimName("")
         setReviewText("")
         setOperatorReplyText("")
+        setSelectedPkgId("")
+        setRating(5)
+        setCollectionMethod(COLLECTION_METHODS[0])
+        setSelectedTags(["Hotel close to Haram", "Honest & transparent"])
+        setShowLogModal(false)
         await loadReviews()
       }
     } finally {
@@ -189,6 +202,7 @@ export function OperatorReviewsAdminPanel({
   }
 
   const reviews = summary?.reviews || []
+  const breakdown = summary?.ratingBreakdown
 
   return (
     <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
@@ -197,26 +211,20 @@ export function OperatorReviewsAdminPanel({
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#edf2ef] pb-4">
           <div>
             <h3 className="font-brand text-xl font-bold text-[#17201c]">
-              Pilgrim Feedback &amp; Testimonials ({reviews.length})
+              Pilgrim feedback &amp; testimonials ({reviews.length})
             </h3>
             <p className="mt-1 text-xs text-[#68716d]">
-              Review, verify, reply to, or hide Jiji-style pilgrim comments shown on{" "}
+              Review, verify, reply to, or hide pilgrim comments shown on{" "}
               <strong>{operatorName}</strong>&apos;s mobile profile and packages.
             </p>
           </div>
-          {summary && summary.totalReviews > 0 && (
-            <div className="flex items-center gap-3 rounded-xl border border-[#cfeee0] bg-[#f3fbf7] px-3.5 py-2">
-              <div className="text-right">
-                <div className="flex items-center gap-1 text-sm font-bold text-[#0c6b50]">
-                  <Star className="size-4 fill-[#eab308] text-[#eab308]" />
-                  {summary.averageRating.toFixed(1)} / 5.0
-                </div>
-                <p className="text-[11px] font-semibold text-[#5d6b65]">
-                  {summary.recommendPercent}% Recommend
-                </p>
-              </div>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => setShowLogModal(true)}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#0d7d5f] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#0a694f]"
+          >
+            <MessageSquarePlus className="size-4" /> Log testimonial
+          </button>
         </div>
 
         {loading ? (
@@ -225,10 +233,19 @@ export function OperatorReviewsAdminPanel({
             Loading pilgrim feedback…
           </div>
         ) : reviews.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#cbd5d0] bg-[#f9fbfa] p-8 text-center text-sm text-[#68716d]">
-            No pilgrim reviews recorded for {operatorName} yet. Use the form on the
-            right to log a verified pilgrim testimonial from a concierge call or
-            completed trip.
+          <div className="flex flex-col items-center rounded-xl bg-[#f9fbfa] px-8 py-14 text-center">
+            <span className="grid size-12 place-items-center rounded-xl bg-[#eaf9f3]"><Star className="size-5 text-[#0d7d5f]" /></span>
+            <h4 className="mt-4 font-brand text-lg font-bold text-[#17201c]">No pilgrim feedback yet</h4>
+            <p className="mt-1.5 max-w-sm text-sm leading-6 text-[#68716d]">
+              Reviews appear here after pilgrims finish a trip. You can also log feedback from a concierge call.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowLogModal(true)}
+              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#0d7d5f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0a694f]"
+            >
+              Log testimonial
+            </button>
           </div>
         ) : (
           <div className="space-y-3.5">
@@ -454,126 +471,160 @@ export function OperatorReviewsAdminPanel({
         )}
       </section>
 
-      {/* Right Column: Add Verified Pilgrim Testimonial (From Concierge Call or Past Trip) */}
+      {/* Right Column: Rating summary (persistent) */}
       <section className="h-fit rounded-2xl border border-[#dbe2de] bg-white p-6">
-        <div className="flex items-center gap-2">
-          <MessageSquarePlus className="size-5 text-[#0d7d5f]" />
-          <h3 className="font-brand text-lg font-bold text-[#17201c]">
-            Log Verified Pilgrim Testimonial
-          </h3>
+        <h3 className="font-brand text-lg font-bold text-[#17201c]">Rating</h3>
+        <div className="mt-3 text-3xl font-bold text-[#17201c]">
+          {summary && summary.totalReviews > 0 ? summary.averageRating.toFixed(1) : "—"}
         </div>
-        <p className="mt-1 text-xs text-[#68716d]">
-          Record feedback shared by a pilgrim during a Concierge follow-up call or
-          post-trip interview so other travelers can see it in the app.
-        </p>
-
-        <form onSubmit={(e) => void handleCreateTestimonial(e)} className="mt-4 space-y-3.5">
-          <label className="block text-xs font-bold text-[#32443d]">
-            Pilgrim Display Name
-            <input
-              type="text"
-              required
-              value={pilgrimName}
-              onChange={(e) => setPilgrimName(e.target.value)}
-              placeholder="e.g. Alhaji Musa A. or Hajiya Zainab K."
-              className="mt-1 h-9 w-full rounded-lg border border-[#cbd5d0] bg-white px-3 text-xs text-[#17201c] outline-none focus:border-[#0d7d5f]"
-            />
-          </label>
-
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block text-xs font-bold text-[#32443d]">
-              Star Rating
-              <select
-                value={rating}
-                onChange={(e) => setRating(Number(e.target.value))}
-                className="mt-1 h-9 w-full rounded-lg border border-[#cbd5d0] bg-white px-2.5 text-xs font-bold text-[#17201c] outline-none focus:border-[#0d7d5f]"
-              >
-                <option value={5}>★★★★★ (5 Stars)</option>
-                <option value={4}>★★★★☆ (4 Stars)</option>
-                <option value={3}>★★★☆☆ (3 Stars)</option>
-                <option value={2}>★★☆☆☆ (2 Stars)</option>
-                <option value={1}>★☆☆☆☆ (1 Star)</option>
-              </select>
-            </label>
-
-            <label className="block text-xs font-bold text-[#32443d]">
-              Package (Optional)
-              <select
-                value={selectedPkgId}
-                onChange={(e) => setSelectedPkgId(e.target.value)}
-                className="mt-1 h-9 w-full rounded-lg border border-[#cbd5d0] bg-white px-2.5 text-xs text-[#17201c] outline-none focus:border-[#0d7d5f]"
-              >
-                <option value="">General Operator Review</option>
-                {packages.map((pkg) => (
-                  <option key={String(pkg.id)} value={String(pkg.id)}>
-                    {pkg.title || `Package #${pkg.id}`}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <div>
-            <span className="block text-xs font-bold text-[#32443d]">
-              Sentiment Tags
-            </span>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {PRESET_TAGS.map((tag) => {
-                const active = selectedTags.includes(tag)
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => toggleTag(tag)}
-                    className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
-                      active
-                        ? "border-[#0d7d5f] bg-[#eaf9f3] text-[#0d7d5f]"
-                        : "border-[#d3dad7] bg-white text-[#5d6b65]"
-                    }`}
-                  >
-                    {tag}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <label className="block text-xs font-bold text-[#32443d]">
-            Pilgrim Comment / Testimonial
-            <textarea
-              rows={3}
-              value={reviewText}
-              onChange={(e) => setReviewText(e.target.value)}
-              placeholder="e.g. Alhamdulillah, our Makkah hotel was a 5-minute walk to the Haram clock tower and visa came out 2 weeks early..."
-              className="mt-1 w-full rounded-lg border border-[#cbd5d0] bg-white p-2.5 text-xs text-[#17201c] outline-none focus:border-[#0d7d5f]"
-            />
-          </label>
-
-          <label className="block text-xs font-bold text-[#32443d]">
-            Official Operator / Concierge Reply (Optional)
-            <input
-              type="text"
-              value={operatorReplyText}
-              onChange={(e) => setOperatorReplyText(e.target.value)}
-              placeholder="e.g. JazakAllahu Khayran for travelling with us!"
-              className="mt-1 h-9 w-full rounded-lg border border-[#cbd5d0] bg-white px-3 text-xs text-[#17201c] outline-none focus:border-[#0d7d5f]"
-            />
-          </label>
-
-          <button
-            type="submit"
-            disabled={savingNew || !pilgrimName.trim()}
-            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0d7d5f] px-4 text-xs font-bold text-white hover:bg-[#0a694f] disabled:opacity-60"
-          >
-            {savingNew ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <CheckCircle2 className="size-4" />
-            )}
-            Publish Verified Testimonial
-          </button>
-        </form>
+        {!summary || summary.totalReviews === 0 ? (
+          <p className="mt-1 text-sm text-[#68716d]">No reviews yet</p>
+        ) : (
+          <p className="mt-1 text-sm text-[#68716d]">{summary.totalReviews} review{summary.totalReviews === 1 ? "" : "s"} · {summary.recommendPercent}% recommend</p>
+        )}
+        <div className="mt-4 space-y-2">
+          {([5, 4, 3, 2, 1] as const).map((star) => {
+            const count = breakdown?.[String(star) as "5" | "4" | "3" | "2" | "1"] || 0
+            const total = summary?.totalReviews || 0
+            const pct = total > 0 ? Math.round((count / total) * 100) : 0
+            return (
+              <div key={star} className="flex items-center gap-2 text-xs">
+                <span className="w-3 font-semibold text-[#68716d]">{star}</span>
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#edf3f0]"><div className="h-full rounded-full bg-[#eab308]" style={{ width: `${pct}%` }} /></div>
+                <span className="w-5 text-right font-semibold text-[#68716d]">{count}</span>
+              </div>
+            )
+          })}
+        </div>
       </section>
+
+      {showLogModal && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex justify-end bg-[#17201c]/40">
+          <div className="flex h-full w-full max-w-md flex-col overflow-y-auto bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="font-brand text-xl font-bold text-[#17201c]">Log testimonial</h3>
+                <p className="mt-1 text-xs leading-5 text-[#68716d]">For {operatorName}. It shows on their mobile profile once published.</p>
+              </div>
+              <button type="button" aria-label="Close" onClick={() => setShowLogModal(false)} className="rounded-lg p-1.5 text-[#68716d] hover:bg-[#f3f6f4]"><X className="size-5" /></button>
+            </div>
+
+            <form onSubmit={(e) => void handleCreateTestimonial(e)} className="mt-5 flex flex-1 flex-col">
+              <div className="flex-1 space-y-4">
+                <label className="block text-xs font-bold text-[#32443d]">
+                  Pilgrim name
+                  <input
+                    type="text"
+                    required
+                    value={pilgrimName}
+                    onChange={(e) => setPilgrimName(e.target.value)}
+                    placeholder="e.g. Alhaji Musa A."
+                    className="mt-1 h-10 w-full rounded-lg border border-[#cbd5d0] bg-white px-3 text-sm text-[#17201c] outline-none focus:border-[#0d7d5f]"
+                  />
+                </label>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block text-xs font-bold text-[#32443d]">
+                    Rating
+                    <select
+                      value={rating}
+                      onChange={(e) => setRating(Number(e.target.value))}
+                      className="mt-1 h-10 w-full rounded-lg border border-[#cbd5d0] bg-white px-2.5 text-sm font-bold text-[#17201c] outline-none focus:border-[#0d7d5f]"
+                    >
+                      {[5, 4, 3, 2, 1].map((value) => (
+                        <option key={value} value={value}>{"★".repeat(value)} {value} star{value === 1 ? "" : "s"}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block text-xs font-bold text-[#32443d]">
+                    Package (optional)
+                    <select
+                      value={selectedPkgId}
+                      onChange={(e) => setSelectedPkgId(e.target.value)}
+                      className="mt-1 h-10 w-full rounded-lg border border-[#cbd5d0] bg-white px-2.5 text-sm text-[#17201c] outline-none focus:border-[#0d7d5f]"
+                    >
+                      <option value="">General review</option>
+                      {packages.map((pkg) => (
+                        <option key={String(pkg.id)} value={String(pkg.id)}>
+                          {pkg.title || `Package #${pkg.id}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <label className="block text-xs font-bold text-[#32443d]">
+                  How was this collected?
+                  <select
+                    value={collectionMethod}
+                    onChange={(e) => setCollectionMethod(e.target.value)}
+                    className="mt-1 h-10 w-full rounded-lg border border-[#cbd5d0] bg-white px-2.5 text-sm text-[#17201c] outline-none focus:border-[#0d7d5f]"
+                  >
+                    {COLLECTION_METHODS.map((method) => <option key={method} value={method}>{method}</option>)}
+                  </select>
+                </label>
+
+                <div>
+                  <span className="block text-xs font-bold text-[#32443d]">What stood out</span>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {PRESET_TAGS.map((tag) => {
+                      const active = selectedTags.includes(tag)
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => toggleTag(tag)}
+                          className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                            active
+                              ? "border-[#0d7d5f] bg-[#eaf9f3] text-[#0d7d5f]"
+                              : "border-[#d3dad7] bg-white text-[#5d6b65]"
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <label className="block text-xs font-bold text-[#32443d]">
+                  Comment
+                  <textarea
+                    rows={4}
+                    value={reviewText}
+                    onChange={(e) => setReviewText(e.target.value)}
+                    placeholder="e.g. Our Makkah hotel was a 5-minute walk to the Haram."
+                    className="mt-1 w-full rounded-lg border border-[#cbd5d0] bg-white p-2.5 text-sm text-[#17201c] outline-none focus:border-[#0d7d5f]"
+                  />
+                </label>
+
+                <label className="block text-xs font-bold text-[#32443d]">
+                  Partner reply (optional)
+                  <input
+                    type="text"
+                    value={operatorReplyText}
+                    onChange={(e) => setOperatorReplyText(e.target.value)}
+                    placeholder="e.g. Jazakallahu khayran for travelling with us!"
+                    className="mt-1 h-10 w-full rounded-lg border border-[#cbd5d0] bg-white px-3 text-sm text-[#17201c] outline-none focus:border-[#0d7d5f]"
+                  />
+                </label>
+              </div>
+
+              <div className="mt-6 flex justify-end gap-2 border-t border-[#edf1ef] pt-4">
+                <button type="button" onClick={() => setShowLogModal(false)} className="rounded-lg border border-[#dbe2de] px-4 py-2 text-sm font-semibold text-[#34413b] hover:bg-[#f3f6f4]">Cancel</button>
+                <button
+                  type="submit"
+                  disabled={savingNew || !pilgrimName.trim()}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#0d7d5f] px-4 py-2 text-sm font-bold text-white hover:bg-[#0a694f] disabled:opacity-60"
+                >
+                  {savingNew && <Loader2 className="size-4 animate-spin" />} Publish testimonial
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

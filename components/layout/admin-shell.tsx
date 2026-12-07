@@ -90,8 +90,8 @@ function PayoutReviewNotifications() {
   })
   if (!enabled || (!error && !data)) return null
   return (
-    <Link href="/dashboard/settlement-policy" role={error ? "alert" : undefined}
-      aria-label={error ? "Payout notifications unavailable. Open settlement policy." : `${data} operator payouts need attention`}
+    <Link href="/dashboard/payout-queue" role={error ? "alert" : undefined}
+      aria-label={error ? "Payout notifications unavailable. Open payout queue." : `${data} operator payouts need attention`}
       className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-[#f1e0a9] bg-[#fff6dc] px-3 py-2 text-xs font-bold text-[#8a6500]">
       <ShieldCheck className="size-4" />
       <span className="hidden sm:inline">{error ? "Payout alerts unavailable" : "Payouts pending"}</span>
