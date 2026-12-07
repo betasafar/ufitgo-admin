@@ -1063,8 +1063,20 @@ export default function OperatorDetailPage() {
 
       {activeTab === "compliance" && (
         <section className="rounded-2xl border border-[#dbe2de] bg-white p-6">
-          <h3 className="font-brand text-xl font-bold text-[#17201c]">Compliance</h3>
-          <p className="mt-1 text-sm text-[#68716d]">Partner business verification (CAC, licences, settlement account). Separate from the traveler identity (BVN/NIN) queue in the top navigation.</p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="font-brand text-xl font-bold text-[#17201c]">Compliance</h3>
+              <p className="mt-1 text-sm text-[#68716d]">Partner business verification (CAC, licences, settlement account). Separate from the traveler identity (BVN/NIN) queue in the top navigation.</p>
+            </div>
+            {verificationStatus === "under_review" && (
+              <Link
+                href={`/dashboard/operators/onboarding/${operatorId}`}
+                className="inline-flex items-center justify-center rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#056b4d]"
+              >
+                Review section-by-section
+              </Link>
+            )}
+          </div>
           <div className="mt-6 grid gap-4 md:grid-cols-2">
             <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4">
               <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">Verification status</div>
