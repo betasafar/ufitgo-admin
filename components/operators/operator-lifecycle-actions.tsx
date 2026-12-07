@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { AlertTriangle, ArrowRightLeft, Clock3, Loader2, LockKeyhole, Power, X } from "lucide-react"
+import { useAdminSession } from "@/components/auth/session-provider"
 
 type Candidate = {
   membershipId: string
@@ -83,6 +84,7 @@ export function OperatorLifecycleActions({
   onClosed: () => void
   onTransferred: (details: Pick<TransferDraft, "memberEmail" | "title" | "firstName" | "lastName" | "phone" | "nin">) => void
 }) {
+  const { admin } = useAdminSession()
   const [lifecycle, setLifecycle] = useState<LifecycleState | null>(null)
   const [action, setAction] = useState<"transfer" | "close" | null>(null)
   const [transfer, setTransfer] = useState<TransferDraft>(emptyTransfer)
@@ -125,7 +127,7 @@ export function OperatorLifecycleActions({
     setError("")
     setNotice("")
     try {
-      const payload = action === "transfer" ? transfer : close
+      const payload = { ...(action === "transfer" ? transfer : close), actorAdminId: String(admin.id) }
       const response = await fetch(`/api/admin/operator-auth/operators/${operatorId}/${action === "transfer" ? "transfer-owner" : "close"}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

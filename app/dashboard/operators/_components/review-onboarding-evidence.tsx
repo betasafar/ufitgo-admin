@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useAdminSession } from "@/components/auth/session-provider"
 
 type Document = { id: string; type: string; uploadedAt: string }
 type Snapshot = {
@@ -12,6 +13,7 @@ type Snapshot = {
 }
 
 export function ReviewOnboardingEvidence({ operatorId }: { operatorId: string }) {
+  const { admin } = useAdminSession()
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(true)
@@ -54,9 +56,10 @@ export function ReviewOnboardingEvidence({ operatorId }: { operatorId: string })
     if (decision === "reject" && !reason.trim()) { setError("Enter a reason so the owner can correct their application."); return }
     setBusy(true); setError("")
     try {
+      const actor = `admin:${admin.id}`
       const body = decision === "approve" ? { version: snapshot.version, evidenceRevision: snapshot.evidenceRevision,
-        cacEvidenceId: cacId, candidateId: snapshot.candidate!.id, legalBusinessName: legalName.trim(), reason: reason.trim() }
-        : { version: snapshot.version, reason: reason.trim() }
+        cacEvidenceId: cacId, candidateId: snapshot.candidate!.id, legalBusinessName: legalName.trim(), reason: reason.trim(), actor }
+        : { version: snapshot.version, reason: reason.trim(), actor }
       const response = await fetch(`${base}/${decision}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
       const result = await response.json().catch(() => null)
       if (!response.ok) {
