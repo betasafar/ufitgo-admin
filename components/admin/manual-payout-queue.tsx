@@ -34,7 +34,7 @@ type Payout = {
   feeBufferKobo: string | null
   reservationEnvironment: "live" | "sandbox" | null
   reservationReleased: boolean | null
-  submissionStatus: "PENDING_PROVIDER" | "UNKNOWN" | "SUCCESSFUL" | "FAILED" | null
+  submissionStatus: "PENDING_PROVIDER" | "UNKNOWN" | "SUCCESSFUL" | "FAILED" | "REVERSED" | null
   submissionProviderRef: string | null
   submissionFailureReason: string | null
   submissionReconciliationStatus: string | null
@@ -268,11 +268,16 @@ export function ManualPayoutQueue() {
       } else if (item.status === "paid" && item.reservedKobo) {
         reservationNotice = <p className="mt-1 text-[#68716d]">Reserved funds ({money(String(Number(item.reservedKobo) / 100))}) were released after {provider} confirmed this payout.</p>
       }
-      const previousFailure = item.submissionStatus === "FAILED" && item.status !== "submitted"
-        ? <p role="status" className="mt-2 rounded-lg bg-[#fdecec] p-3 text-red-700">
+      let previousFailure = null
+      if (item.submissionStatus === "REVERSED" && item.status !== "submitted") {
+        previousFailure = <p role="alert" className="mt-2 rounded-lg bg-[#fdecec] p-3 text-red-700">
+          {provider} reversed the previous transfer after confirming it{item.submissionProviderRef ? ` (reference ${item.submissionProviderRef})` : ""}: {item.submissionFailureReason || "no reason given"}. The operator was told it was paid and has been notified it was returned. Check the settlement account, then review and propose it again.
+        </p>
+      } else if (item.submissionStatus === "FAILED" && item.status !== "submitted") {
+        previousFailure = <p role="status" className="mt-2 rounded-lg bg-[#fdecec] p-3 text-red-700">
             Previous transfer failed at {provider}{item.submissionProviderRef ? ` (reference ${item.submissionProviderRef})` : ""}: {item.submissionFailureReason || "no reason given"}. Its reserved funds were released. Review and propose it again.
           </p>
-        : null
+      }
 
       let primaryAction: "propose" | "approve" | null = null
       if (item.status === "awaiting_review") primaryAction = "propose"
