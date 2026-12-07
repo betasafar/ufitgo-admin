@@ -10,21 +10,26 @@ import {
   Building2,
   CalendarDays,
   CheckCircle2,
+  Circle,
   CircleDollarSign,
   CircleHelp,
+  Clock,
   ExternalLink,
   Eye,
   EyeOff,
+  FileText,
   Loader2,
   Mail,
   MapPin,
   Pencil,
   Phone,
   Power,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Star,
   Trash2,
+  Users,
   UserRound,
   Video,
   Wallet,
@@ -146,6 +151,8 @@ type OperatorRecord = {
   totalBookings?: number | string
   totalRevenue?: number | string
   trustScore?: number | string
+  onboardingReminderCount?: number
+  onboardingReminderLastSentAt?: string | null
 }
 
 type FxLeadSummary = {
@@ -346,6 +353,8 @@ function normalizeOperatorDetail(detail: any, operatorId: string): OperatorRecor
     totalBookings: pick(detail?.totalBookings, detail?.bookingsCount),
     totalRevenue: pick(detail?.totalRevenue, detail?.revenue, detail?.grossRevenue),
     trustScore: pick(detail?.trustScore, detail?.rating, detail?.score),
+    onboardingReminderCount: Number(pick(detail?.onboardingReminderCount, detail?.onboarding_reminder_count) ?? 0),
+    onboardingReminderLastSentAt: pick(detail?.onboardingReminderLastSentAt, detail?.onboarding_reminder_last_sent_at) ?? null,
   }
 }
 
@@ -358,6 +367,21 @@ async function fetchOptionalData<T>(url: string): Promise<T | null> {
   } catch {
     return null
   }
+}
+
+type AccountStep = { key: string; label: string; complete: boolean; completedAt: string | null }
+type ApplicationStage = { state: string; complete: boolean }
+type ApplicationProgress = {
+  available: boolean
+  reason?: string
+  accountSteps: AccountStep[]
+  stages?: {
+    businessDetails: ApplicationStage
+    businessDocuments: ApplicationStage
+    settlementAccount: ApplicationStage
+    accountActivation: ApplicationStage
+  }
+  submitted?: boolean
 }
 
 export default function OperatorDetailPage() {
@@ -386,10 +410,14 @@ export default function OperatorDetailPage() {
   const [togglingPayoutMode, setTogglingPayoutMode] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
+  const [applicationProgress, setApplicationProgress] = useState<ApplicationProgress | null>(null)
+  const [reminderBusy, setReminderBusy] = useState(false)
+  const [reminderError, setReminderError] = useState("")
+  const [reminderJustSent, setReminderJustSent] = useState(false)
 
   useEffect(() => {
     const tab = new URLSearchParams(window.location.search).get("tab")
-    if (tab && ["overview", "compliance", "packages", "owner", "media", "reviews"].includes(tab)) setActiveTab(tab)
+    if (tab && ["overview", "application", "compliance", "packages", "owner", "media", "reviews"].includes(tab)) setActiveTab(tab)
   }, [])
 
   const selectTab = (tab: string) => {
@@ -418,6 +446,9 @@ export default function OperatorDetailPage() {
 
         const settlement = await fetchOptionalData<OperatorSettlementConfig>(`/api/admin/operator-auth/operators/${operatorId}/settlement-config`)
         if (settlement) setSettlementConfig(settlement)
+
+        const progress = await fetchOptionalData<ApplicationProgress>(`/api/admin/operator-onboarding/${operatorId}/application-progress`)
+        if (progress) setApplicationProgress(progress)
 
         if (normalizedOperator.partnerType === "exchange-agent") {
           const leads = await fetchOptionalData<FxLeadSummary>(`/api/admin/operator-auth/operators/${operatorId}/fx-leads`)
@@ -586,6 +617,28 @@ export default function OperatorDetailPage() {
     }
   }
 
+  const sendReminder = async () => {
+    if (!operatorId) return
+    setReminderBusy(true)
+    setReminderError("")
+    setReminderJustSent(false)
+    try {
+      const response = await fetch(`/api/admin/operator-auth/operators/${operatorId}/send-reminder`, { method: "POST" })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(payload?.message || "Unable to send reminder")
+      setOperator((current) => current ? {
+        ...current,
+        onboardingReminderCount: typeof payload?.reminderCount === "number" ? payload.reminderCount : (current.onboardingReminderCount || 0) + 1,
+        onboardingReminderLastSentAt: payload?.lastSentAt || new Date().toISOString(),
+      } : current)
+      setReminderJustSent(true)
+    } catch (requestError) {
+      setReminderError(requestError instanceof Error ? requestError.message : "Unable to send reminder")
+    } finally {
+      setReminderBusy(false)
+    }
+  }
+
   const summary = useMemo(() => {
     const packages = operator?.packages?.length ?? 0
     const activePackages = operator?.packages?.filter((pkg) => pkg.isActive).length ?? 0
@@ -596,6 +649,7 @@ export default function OperatorDetailPage() {
 
   const tabs = [
     { id: "overview", label: "Overview", icon: Building2 },
+    { id: "application", label: "Application", icon: FileText },
     { id: "compliance", label: "Compliance", icon: ShieldCheck },
     { id: "packages", label: "Packages", icon: BriefcaseBusiness },
     { id: "owner", label: "Owner", icon: UserRound },
@@ -639,6 +693,21 @@ export default function OperatorDetailPage() {
   const submittedDocuments = operator.documents || []
   const documentMap = new Map(submittedDocuments.map((doc) => [String(doc.type || "").toLowerCase(), doc]))
 
+  // Combines the two pre-application signup milestones with the 4 application-draft stages
+  // the backend actually tracks, for the Overview tab's Draft-state "Onboarding progress" card
+  // and the Application tab. Not a 1:1 match to a fixed "6 steps" label - it's as many items as
+  // are genuinely tracked today, honestly named after what each one really checks.
+  const combinedSteps: Array<{ key: string; label: string; complete: boolean; completedAt: string | null }> = applicationProgress ? [
+    ...applicationProgress.accountSteps,
+    ...(applicationProgress.available && applicationProgress.stages ? [
+      { key: "business_details", label: "Business details", complete: applicationProgress.stages.businessDetails.complete, completedAt: null },
+      { key: "business_documents", label: "Documents", complete: applicationProgress.stages.businessDocuments.complete, completedAt: null },
+      { key: "settlement_account", label: "Settlement account", complete: applicationProgress.stages.settlementAccount.complete, completedAt: null },
+      { key: "submitted", label: "Submitted for review", complete: Boolean(applicationProgress.submitted), completedAt: null },
+    ] : []),
+  ] : []
+  const completedStepsCount = combinedSteps.filter((step) => step.complete).length
+
   return (
     <main className="space-y-6 p-5 sm:p-8">
       <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -658,14 +727,62 @@ export default function OperatorDetailPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <VerificationPill status={verificationStatus} />
-          <Link href={`/dashboard/operators/${operatorId}/edit`} className="inline-flex items-center gap-2 rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#056b4d]">
-            <Pencil className="size-4" /> Edit partner
-          </Link>
-          <Link href="/dashboard/operators" className="inline-flex items-center gap-2 rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">
-            Back to list <ArrowRight className="size-4" />
-          </Link>
+          {operator.closedAt || !operator.isActive ? (
+            <>
+              <Link href={`/dashboard/operators/${operatorId}/edit`} className="inline-flex items-center gap-2 rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#056b4d]">
+                <Pencil className="size-4" /> Edit partner
+              </Link>
+              <Link href="/dashboard/operators" className="inline-flex items-center gap-2 rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">
+                Back to list <ArrowRight className="size-4" />
+              </Link>
+            </>
+          ) : verificationStatus === "pending" ? (
+            <>
+              {operator.email && (
+                <a href={`mailto:${operator.email}`} className="inline-flex items-center gap-2 rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">
+                  Contact partner
+                </a>
+              )}
+              <button
+                type="button"
+                disabled={reminderBusy || !operator.email}
+                onClick={() => void sendReminder()}
+                title={!operator.email ? "No email on file" : undefined}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#056b4d] disabled:opacity-60"
+              >
+                <Send className="size-4" /> {reminderBusy ? "Sending…" : "Send reminder"}
+              </button>
+            </>
+          ) : verificationStatus === "approved" ? (
+            <>
+              <Link href={`/dashboard/operators/${operatorId}/edit`} className="inline-flex items-center gap-2 rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#056b4d]">
+                <Pencil className="size-4" /> Edit partner
+              </Link>
+              <Link href="/dashboard/operators" className="inline-flex items-center gap-2 rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">
+                Back to list <ArrowRight className="size-4" />
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link
+                href={`/dashboard/operators/onboarding/${operatorId}`}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#f4d0ca] bg-[#fff0ee] px-4 py-2.5 text-sm font-bold text-[#a43229] hover:bg-[#ffe1dc]"
+              >
+                Request changes
+              </Link>
+              <Link
+                href={`/dashboard/operators/onboarding/${operatorId}`}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#056b4d]"
+              >
+                Review application
+              </Link>
+            </>
+          )}
         </div>
       </header>
+
+      {reminderError && <p className="-mt-3 text-sm font-semibold text-[#a43229]">{reminderError}</p>}
+      {reminderJustSent && <p className="-mt-3 text-sm font-semibold text-[#0c6b50]">Reminder email sent.</p>}
 
       <div className="rounded-2xl border border-[#dbe2de] bg-[#0f2330] p-5 text-white shadow-sm">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
@@ -868,6 +985,52 @@ export default function OperatorDetailPage() {
           </aside>
 
           <section className="space-y-5">
+            {verificationStatus === "pending" && (
+              <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+                <div className="rounded-2xl border border-[#dbe2de] bg-white p-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="font-brand text-lg font-bold text-[#17201c]">Onboarding progress</h3>
+                    {combinedSteps.length > 0 && (
+                      <span className="text-xs font-semibold text-[#68716d]">{completedStepsCount} of {combinedSteps.length} steps</span>
+                    )}
+                  </div>
+                  {combinedSteps.length === 0 ? (
+                    <p className="mt-3 text-sm text-[#68716d]">Loading progress…</p>
+                  ) : (
+                    <div className="mt-4">
+                      {combinedSteps.map((step) => (
+                        <div key={step.key} className="flex items-center justify-between gap-3 border-b border-[#f0f2f1] py-3 first:pt-0 last:border-0 last:pb-0">
+                          <div className="flex items-center gap-2.5">
+                            {step.complete ? <CheckCircle2 className="size-4 shrink-0 text-[#0c6b50]" /> : <Circle className="size-4 shrink-0 text-[#cbd5d0]" />}
+                            <span className={`text-sm font-semibold ${step.complete ? "text-[#17201c]" : "text-[#9aa39e]"}`}>{step.label}</span>
+                          </div>
+                          <span className="shrink-0 text-xs text-[#9aa39e]">{step.completedAt ? formatDate(step.completedAt) : "Not started"}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {applicationProgress?.available === false && (
+                    <p className="mt-3 text-xs text-[#9aa39e]">{applicationProgress.reason}</p>
+                  )}
+                </div>
+                <div className="space-y-4">
+                  <div className="rounded-2xl border border-[#dbe2de] bg-white p-5">
+                    <h3 className="font-brand text-lg font-bold text-[#17201c]">Account</h3>
+                    <dl className="mt-4 space-y-3 text-sm">
+                      <div className="flex items-center justify-between gap-3"><dt className="text-[#68716d]">Email</dt><dd className="truncate font-semibold text-[#17201c]">{operator.email || "—"}</dd></div>
+                      <div className="flex items-center justify-between gap-3"><dt className="text-[#68716d]">Created</dt><dd className="font-semibold text-[#17201c]">{formatDate(operator.createdAt)}</dd></div>
+                      <div className="flex items-center justify-between gap-3"><dt className="text-[#68716d]">Reminders sent</dt><dd className="font-semibold text-[#17201c]">{operator.onboardingReminderCount ?? 0}</dd></div>
+                    </dl>
+                  </div>
+                  {applicationProgress && !applicationProgress.submitted && (
+                    <div className="flex items-start gap-2 rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4 text-xs text-[#68716d]">
+                      <FileText className="mt-0.5 size-4 shrink-0 text-[#9aa39e]" />
+                      Not submitted yet. Review opens once they finish every step.
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
             {operator.partnerType === "exchange-agent" ? (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div className="rounded-xl border border-[#dbe2de] bg-white p-4">
@@ -1060,6 +1223,47 @@ export default function OperatorDetailPage() {
             </section>
           </section>
         </div>
+      )}
+
+      {activeTab === "application" && (
+        <section className="rounded-2xl border border-[#dbe2de] bg-white p-6">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-brand text-xl font-bold text-[#17201c]">Application progress</h3>
+            {combinedSteps.length > 0 && (
+              <span className="rounded-full bg-[#eaf9f3] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#0d7d5f]">{completedStepsCount} of {combinedSteps.length} steps</span>
+            )}
+          </div>
+          {applicationProgress?.available === false && (
+            <p className="mt-2 text-sm text-[#68716d]">{applicationProgress.reason}</p>
+          )}
+          {combinedSteps.length === 0 ? (
+            <p className="mt-5 text-sm text-[#68716d]">Loading progress…</p>
+          ) : (
+            <div className="mt-6 max-w-2xl">
+              {combinedSteps.map((step) => (
+                <div key={step.key} className="flex items-center justify-between gap-3 border-b border-[#edf1ef] py-3.5 first:pt-0 last:border-0 last:pb-0">
+                  <div className="flex items-center gap-3">
+                    {step.complete ? <CheckCircle2 className="size-5 shrink-0 text-[#0c6b50]" /> : <Circle className="size-5 shrink-0 text-[#cbd5d0]" />}
+                    <span className={`text-sm font-bold ${step.complete ? "text-[#17201c]" : "text-[#9aa39e]"}`}>{step.label}</span>
+                  </div>
+                  <span className="shrink-0 text-xs font-semibold text-[#9aa39e]">{step.completedAt ? formatDate(step.completedAt) : "Not started"}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {applicationProgress && !applicationProgress.submitted && applicationProgress.available !== false && (
+            <div className="mt-6 flex max-w-2xl items-start gap-2 rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4 text-sm text-[#68716d]">
+              <FileText className="mt-0.5 size-4 shrink-0 text-[#9aa39e]" />
+              Not submitted yet. Review opens once they finish every step.
+            </div>
+          )}
+          {applicationProgress?.submitted && (
+            <div className="mt-6 flex max-w-2xl items-start gap-2 rounded-xl border border-[#cfeee0] bg-[#eaf9f3] p-4 text-sm text-[#0c6b50]">
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+              Application submitted. Review it from the Compliance tab or the onboarding queue.
+            </div>
+          )}
+        </section>
       )}
 
       {activeTab === "compliance" && (
