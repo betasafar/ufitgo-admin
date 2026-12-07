@@ -260,14 +260,15 @@ function statusTone(status?: string) {
   return "bg-[#fff0ee] text-[#b2382f] border border-[#f4d0ca]"
 }
 
-// Matches the partner-list taxonomy (Draft/Submitted/Action required/Approved/Suspended) so
-// the same operator reads the same status word on both the list and this detail page.
+// Matches the partner-list taxonomy (Not submitted/Pending review/Action required/Approved/
+// Suspended) so the same operator reads the same status word on both the list and this detail
+// page. See the list page's statusLabel() for why "Draft"/"Submitted" were renamed.
 function statusLabel(status?: string) {
   switch ((status || "pending").toLowerCase()) {
     case "pending":
-      return "Draft"
+      return "Not submitted"
     case "under_review":
-      return "Submitted"
+      return "Pending review"
     case "rejected":
       return "Action required"
     case "closed":
@@ -275,7 +276,7 @@ function statusLabel(status?: string) {
     case "approved":
       return "Approved"
     default:
-      return status ? status.replaceAll("_", " ").replace(/\b\w/g, (char) => char.toUpperCase()) : "Draft"
+      return status ? status.replaceAll("_", " ").replace(/\b\w/g, (char) => char.toUpperCase()) : "Not submitted"
   }
 }
 

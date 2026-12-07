@@ -83,14 +83,17 @@ function statusTone(status?: string) {
   return "bg-[#fff0ee] text-[#b2382f] border border-[#f4d0ca]"
 }
 
-// Aligns raw backend status values with the partner-list taxonomy (Draft/Submitted/Action
-// required/Approved/Suspended) so the same word is used everywhere on this page.
+// Aligns raw backend status values with the partner-list taxonomy (Not submitted/Pending
+// review/Action required/Approved/Suspended) so the same word is used everywhere on this page.
+// "Not submitted" and "Pending review" were picked over "Draft"/"Submitted" because the two
+// previous labels read as near-synonyms even though they require opposite admin actions (nudge
+// the partner to finish vs. go review their application).
 function statusLabel(status?: string) {
   switch ((status || "pending").toLowerCase()) {
     case "pending":
-      return "Draft"
+      return "Not submitted"
     case "under_review":
-      return "Submitted"
+      return "Pending review"
     case "rejected":
       return "Action required"
     case "suspended":
@@ -100,7 +103,7 @@ function statusLabel(status?: string) {
     case "approved":
       return "Approved"
     default:
-      return status ? status.replaceAll("_", " ").replace(/\b\w/g, (char) => char.toUpperCase()) : "Draft"
+      return status ? status.replaceAll("_", " ").replace(/\b\w/g, (char) => char.toUpperCase()) : "Not submitted"
   }
 }
 
@@ -124,8 +127,8 @@ const partnerTypeOptions = [
 
 const accountStatusOptions = [
   { value: "all", label: "All" },
-  { value: "draft", label: "Draft" },
-  { value: "submitted", label: "Submitted" },
+  { value: "draft", label: "Not submitted" },
+  { value: "submitted", label: "Pending review" },
   { value: "action_required", label: "Action required" },
   { value: "approved", label: "Approved" },
   { value: "suspended", label: "Suspended" },
