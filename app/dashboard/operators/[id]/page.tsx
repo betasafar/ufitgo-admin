@@ -33,6 +33,7 @@ import {
 import { OperatorReviewsAdminPanel } from "@/components/calls/operator-reviews-admin-panel"
 import { OperatorDocumentContacts } from "@/components/operators/operator-document-contacts"
 import { OperatorLifecycleActions } from "@/components/operators/operator-lifecycle-actions"
+import { DocumentPreview } from "@/components/ui/document-preview"
 import { ReviewOnboardingEvidence } from "../_components/review-onboarding-evidence"
 
 type PackageRecord = {
@@ -1136,12 +1137,8 @@ export default function OperatorDetailPage() {
                           {status === "approved" ? "Verified" : status === "rejected" ? "Rejected" : status === "pending" ? "Pending" : "Not uploaded"}
                         </span>
                       </div>
-                      <div className="mt-3 text-sm text-[#68716d]">
-                        {href ? (
-                          <a href={href} target="_blank" rel="noreferrer" className="font-semibold text-[#0d7d5f] underline">{label}</a>
-                        ) : (
-                          <span>No file uploaded</span>
-                        )}
+                      <div className="mt-3">
+                        <DocumentPreview src={href} filename={label} label={null} />
                       </div>
                     </div>
                   )

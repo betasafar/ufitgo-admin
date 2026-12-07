@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, Loader2 } from "lucide-react"
 import { useAdminSession } from "@/components/auth/session-provider"
+import { DocumentPreview } from "@/components/ui/document-preview"
 
 const SECTION_KEYS = ["company_information", "licence", "director_contacts", "documents", "bank_account"] as const
 type SectionKey = (typeof SECTION_KEYS)[number]
@@ -313,20 +314,15 @@ export default function ReviewOnboardingApplicationPage() {
               {!snapshotQuery.data?.documents.length ? (
                 <p className="mt-3 text-sm text-[#68716d]">No documents uploaded yet.</p>
               ) : (
-                <ul className="mt-3 space-y-2">
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   {snapshotQuery.data.documents.map((doc) => (
-                    <li key={doc.id} className="flex items-center justify-between rounded-lg border border-[#edf1ef] bg-[#f9fbfa] px-3 py-2">
-                      <span className="text-sm font-semibold text-[#17201c]">{doc.type.replaceAll("_", " ")} — uploaded {new Date(doc.uploadedAt).toLocaleDateString()}</span>
-                      <a
-                        href={`/api/admin/operator-onboarding/${operatorId}/evidence/${encodeURIComponent(doc.id)}/download`}
-                        target="_blank" rel="noreferrer"
-                        className="text-xs font-bold text-[#0d7d5f] underline"
-                      >
-                        Open full size
-                      </a>
-                    </li>
+                    <DocumentPreview
+                      key={doc.id}
+                      src={`/api/admin/operator-onboarding/${operatorId}/evidence/${encodeURIComponent(doc.id)}/download`}
+                      label={`${doc.type.replaceAll("_", " ")} — uploaded ${new Date(doc.uploadedAt).toLocaleDateString()}`}
+                    />
                   ))}
-                </ul>
+                </div>
               )}
             </div>
           )}

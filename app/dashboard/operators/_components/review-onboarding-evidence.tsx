@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useAdminSession } from "@/components/auth/session-provider"
+import { DocumentPreview } from "@/components/ui/document-preview"
 
 type Document = { id: string; type: string; uploadedAt: string }
 type Snapshot = {
@@ -113,15 +114,15 @@ export function ReviewOnboardingEvidence({ operatorId }: { operatorId: string })
           {snapshot.documents.length === 0 ? (
             <p className="mt-2 text-sm text-[#68716d]">No documents found.</p>
           ) : (
-            <ul className="mt-3 space-y-2">
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
               {snapshot.documents.map((doc) => (
-                <li key={doc.id}>
-                  <a href={`${base}/evidence/${encodeURIComponent(doc.id)}/download`} className="text-sm font-semibold text-[#0d7d5f] underline">
-                    {doc.type.replaceAll("_", " ")} — uploaded {new Date(doc.uploadedAt).toLocaleDateString()}
-                  </a>
-                </li>
+                <DocumentPreview
+                  key={doc.id}
+                  src={`${base}/evidence/${encodeURIComponent(doc.id)}/download`}
+                  label={`${doc.type.replaceAll("_", " ")} — uploaded ${new Date(doc.uploadedAt).toLocaleDateString()}`}
+                />
               ))}
-            </ul>
+            </div>
           )}
         </div>
 
