@@ -2,9 +2,9 @@
 
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { ArrowLeft, Loader2 } from "lucide-react"
+import { ArrowLeft, Check, Loader2, MoreHorizontal } from "lucide-react"
 import { useAdminSession } from "@/components/auth/session-provider"
 import { DocumentPreview } from "@/components/ui/document-preview"
 
@@ -31,8 +31,7 @@ const SECTION_DRAFT_FIELDS: Record<SectionKey, string[]> = {
 }
 
 // Per-section verification prompts. These are a reviewer aid only (local checkboxes, not
-// persisted) - the only thing actually saved is the final Approve/Needs changes decision,
-// message and internal note per section.
+// persisted) - the only thing actually saved is the Approve/Flag decision on the right.
 const SECTION_CHECKLIST: Record<SectionKey, string[]> = {
   company_information: [
     "Company name matches the legal name on the CAC certificate",
@@ -59,6 +58,14 @@ const SECTION_CHECKLIST: Record<SectionKey, string[]> = {
     "Account is not already in use by another partner",
   ],
 }
+
+const REJECT_REASONS = [
+  "Licence could not be verified",
+  "Documents are not legible or appear altered",
+  "Bank account does not match the business",
+  "Duplicate application",
+  "Other",
+]
 
 function fieldLabel(key: string) {
   return key.replace(/([A-Z])/g, " $1").replace(/^./, (char) => char.toUpperCase())
@@ -104,6 +111,290 @@ function sectionStatusLabel(status: Section["status"]) {
   return "Pending"
 }
 
+// Lists every not-yet-approved section (pending or already flagged) as a checkable row with an
+// editable comment box. Checking a still-pending row lets the admin flag it right here too;
+// unchecking (or never checking) a row leaves it untouched. Submitting persists a
+// needs_changes decision for every checked row via the same per-section decide endpoint.
+function SendToPartnerModal({
+  operatorId,
+  adminId,
+  companyName,
+  sections,
+  onClose,
+  onSuccess,
+}: {
+  operatorId: string
+  adminId: number
+  companyName: string
+  sections: Section[]
+  onClose: () => void
+  onSuccess: () => void
+}) {
+  const [checked, setChecked] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {}
+    for (const section of sections) initial[section.sectionKey] = section.status === "needs_changes"
+    return initial
+  })
+  const [messages, setMessages] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {}
+    for (const section of sections) initial[section.sectionKey] = section.messageToPartner || ""
+    return initial
+  })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+
+  const checkedKeys = Object.entries(checked).filter(([, value]) => value).map(([key]) => key)
+  const canSubmit = checkedKeys.length > 0 && checkedKeys.every((key) => (messages[key] || "").trim().length > 0)
+
+  const submit = async () => {
+    setBusy(true)
+    setError("")
+    try {
+      for (const key of checkedKeys) {
+        const response = await fetch(`/api/admin/operator-onboarding/${operatorId}/sections/${key}/decide`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ actor: `admin:${adminId}`, decision: "needs_changes", message: messages[key].trim() }),
+        })
+        if (!response.ok) {
+          const payload = await response.json().catch(() => null)
+          throw new Error(payload?.message || `Unable to flag ${SECTION_LABELS[key as SectionKey]}`)
+        }
+      }
+      onSuccess()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to send to partner")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Request changes" className="fixed inset-0 z-50 flex items-center justify-center bg-[#17201c]/50 p-4" onClick={onClose}>
+      <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl" onClick={(event) => event.stopPropagation()}>
+        <h2 className="font-brand text-xl font-bold text-[#17201c]">Request changes</h2>
+        <p className="mt-1 text-sm text-[#68716d]">{companyName} will see this as Action needed.</p>
+
+        <div className="mt-5 space-y-3">
+          {sections.length === 0 ? (
+            <p className="text-sm text-[#68716d]">No sections are available to flag.</p>
+          ) : (
+            sections.map((section) => {
+              const isChecked = Boolean(checked[section.sectionKey])
+              return (
+                <div key={section.sectionKey} className={`rounded-xl border p-3 transition ${isChecked ? "border-[#0d7d5f]" : "border-[#e5ebe8]"}`}>
+                  <label className="flex items-center gap-2.5">
+                    <input type="checkbox" checked={isChecked} onChange={(event) => setChecked((current) => ({ ...current, [section.sectionKey]: event.target.checked }))} />
+                    <span className="text-sm font-bold text-[#17201c]">{SECTION_LABELS[section.sectionKey]}</span>
+                  </label>
+                  {isChecked && (
+                    <textarea
+                      value={messages[section.sectionKey] || ""}
+                      onChange={(event) => setMessages((current) => ({ ...current, [section.sectionKey]: event.target.value }))}
+                      rows={2}
+                      placeholder="Explain what needs to change"
+                      className="mt-2 block w-full rounded-lg border border-[#cbd5d0] bg-[#f9fbfa] px-3 py-2 text-sm outline-none focus:border-[#0d7d5f]"
+                    />
+                  )}
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        <div className="mt-4 rounded-lg bg-[#fff6dc] px-3 py-2.5 text-xs font-semibold text-[#8a6500]">
+          They get a push, an email and an Action needed card. Approved sections stay approved.
+        </div>
+
+        {error && <p className="mt-3 text-sm font-semibold text-[#a43229]">{error}</p>}
+
+        <div className="mt-5 flex justify-end gap-3">
+          <button type="button" onClick={onClose} className="rounded-lg border border-[#d9dfdc] bg-white px-4 py-2.5 text-sm font-bold text-[#44544e] hover:bg-[#f7f9f8]">Cancel</button>
+          <button type="button" disabled={!canSubmit || busy} onClick={() => void submit()} className="rounded-lg bg-[#f0b429] px-4 py-2.5 text-sm font-bold text-[#5c3d00] hover:bg-[#e0a51f] disabled:opacity-50">
+            {busy ? "Sending…" : "Send to partner"}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Auto-derives the existing approve() endpoint's required CAC/settlement-matching parameters
+// from data already reviewed section-by-section (the CAC doc and resolved bank account name),
+// rather than asking the admin to re-specify them in yet another form.
+function ApproveApplicationModal({
+  operatorId,
+  companyName,
+  snapshot,
+  onClose,
+  onSuccess,
+}: {
+  operatorId: string
+  companyName: string
+  snapshot: ReviewSnapshot
+  onClose: () => void
+  onSuccess: () => void
+}) {
+  const [note, setNote] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+
+  const cacDoc = snapshot.documents.find((document) => document.type === "cac")
+  const canApprove = Boolean(cacDoc && snapshot.candidate)
+
+  const submit = async () => {
+    if (!cacDoc || !snapshot.candidate) {
+      setError("A reviewed CAC certificate and a pending settlement account are both required before final approval.")
+      return
+    }
+    setBusy(true)
+    setError("")
+    try {
+      const response = await fetch(`/api/admin/operator-onboarding/${operatorId}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          version: snapshot.version,
+          evidenceRevision: snapshot.evidenceRevision,
+          cacEvidenceId: cacDoc.id,
+          candidateId: snapshot.candidate.id,
+          legalBusinessName: snapshot.candidate.accountName,
+          reason: note.trim() || "Approved after all 5 sections passed review.",
+        }),
+      })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(payload?.message || "Unable to approve this partner")
+      onSuccess()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to approve this partner")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={`Approve ${companyName}`} className="fixed inset-0 z-50 flex items-center justify-center bg-[#17201c]/50 p-4" onClick={onClose}>
+      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" onClick={(event) => event.stopPropagation()}>
+        <h2 className="font-brand text-xl font-bold text-[#17201c]">Approve {companyName}?</h2>
+        <p className="mt-1 text-sm text-[#68716d]">All five sections are approved.</p>
+
+        <ul className="mt-4 space-y-2 text-sm text-[#36443f]">
+          <li className="flex items-center gap-2"><Check className="size-4 shrink-0 text-[#0c6b50]" /> Wallet and withdrawals turn on</li>
+          <li className="flex items-center gap-2"><Check className="size-4 shrink-0 text-[#0c6b50]" /> They can publish packages and take bookings</li>
+          <li className="flex items-center gap-2"><Check className="size-4 shrink-0 text-[#0c6b50]" /> The partner gets a push and an email</li>
+        </ul>
+
+        <label className="mt-4 block text-sm font-bold text-[#17201c]">
+          Note (optional)
+          <textarea
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            rows={3}
+            placeholder="Visible to admins only"
+            className="mt-2 block w-full rounded-lg border border-[#cbd5d0] bg-white px-3 py-2 text-sm outline-none focus:border-[#0d7d5f]"
+          />
+        </label>
+
+        {!canApprove && (
+          <p className="mt-3 rounded-lg border border-[#f1e0a9] bg-[#fff6dc] px-3 py-2 text-xs font-semibold text-[#8a6500]">
+            A reviewed CAC certificate and a pending settlement account are required before this can be approved.
+          </p>
+        )}
+        {error && <p className="mt-3 text-sm font-semibold text-[#a43229]">{error}</p>}
+
+        <div className="mt-5 flex justify-end gap-3">
+          <button type="button" onClick={onClose} className="rounded-lg border border-[#d9dfdc] bg-white px-4 py-2.5 text-sm font-bold text-[#44544e] hover:bg-[#f7f9f8]">Cancel</button>
+          <button type="button" disabled={busy || !canApprove} onClick={() => void submit()} className="rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#056b4d] disabled:opacity-50">
+            {busy ? "Approving…" : "Approve partner"}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function RejectApplicationModal({
+  operatorId,
+  companyName,
+  version,
+  onClose,
+  onSuccess,
+}: {
+  operatorId: string
+  companyName: string
+  version: number
+  onClose: () => void
+  onSuccess: () => void
+}) {
+  const [reasonCode, setReasonCode] = useState(REJECT_REASONS[0])
+  const [message, setMessage] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+
+  const submit = async () => {
+    if (!message.trim()) {
+      setError("A message to the partner is required.")
+      return
+    }
+    setBusy(true)
+    setError("")
+    try {
+      const response = await fetch(`/api/admin/operator-onboarding/${operatorId}/reject`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ version, reason: `${reasonCode}: ${message.trim()}` }),
+      })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(payload?.message || "Unable to reject this application")
+      onSuccess()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to reject this application")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Reject application" className="fixed inset-0 z-50 flex items-center justify-center bg-[#17201c]/50 p-4" onClick={onClose}>
+      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" onClick={(event) => event.stopPropagation()}>
+        <h2 className="font-brand text-xl font-bold text-[#17201c]">Reject application</h2>
+        <p className="mt-1 text-sm text-[#68716d]">This is final. {companyName} cannot reapply.</p>
+
+        <label className="mt-4 block text-sm font-bold text-[#17201c]">
+          Reason
+          <select
+            value={reasonCode}
+            onChange={(event) => setReasonCode(event.target.value)}
+            className="mt-2 block h-10 w-full rounded-lg border border-[#cbd5d0] bg-white px-3 text-sm outline-none focus:border-[#0d7d5f]"
+          >
+            {REJECT_REASONS.map((reason) => <option key={reason} value={reason}>{reason}</option>)}
+          </select>
+        </label>
+
+        <label className="mt-4 block text-sm font-bold text-[#17201c]">
+          Message to partner <span className="text-[#a43229]">*</span>
+          <textarea
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            rows={4}
+            placeholder="Explain why. This is sent by email."
+            className="mt-2 block w-full rounded-lg border border-[#cbd5d0] bg-white px-3 py-2 text-sm outline-none focus:border-[#0d7d5f]"
+          />
+        </label>
+
+        {error && <p className="mt-3 text-sm font-semibold text-[#a43229]">{error}</p>}
+
+        <div className="mt-5 flex justify-end gap-3">
+          <button type="button" onClick={onClose} className="rounded-lg border border-[#d9dfdc] bg-white px-4 py-2.5 text-sm font-bold text-[#44544e] hover:bg-[#f7f9f8]">Cancel</button>
+          <button type="button" disabled={busy} onClick={() => void submit()} className="rounded-lg bg-[#a43229] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#8c2a22] disabled:opacity-50">
+            {busy ? "Rejecting…" : "Reject application"}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function ReviewOnboardingApplicationPage() {
   const params = useParams<{ operatorId: string }>()
   const operatorId = params.operatorId
@@ -111,13 +402,20 @@ export default function ReviewOnboardingApplicationPage() {
 
   const [selected, setSelected] = useState<SectionKey>("company_information")
   const [checklist, setChecklist] = useState<Record<string, boolean>>({})
-  const [decision, setDecision] = useState<"approved" | "needs_changes">("approved")
-  const [message, setMessage] = useState("")
-  const [internalNote, setInternalNote] = useState("")
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState("")
-  const [finalBusy, setFinalBusy] = useState(false)
-  const [finalError, setFinalError] = useState("")
+
+  // Per-section inline actions: at most one section can be "flagging" or "note editing" at a
+  // time, tracked by key rather than a boolean so switching sections resets the other's state.
+  const [flaggingKey, setFlaggingKey] = useState<SectionKey | null>(null)
+  const [flagMessage, setFlagMessage] = useState("")
+  const [noteEditingKey, setNoteEditingKey] = useState<SectionKey | null>(null)
+  const [noteText, setNoteText] = useState("")
+  const [sectionBusyKey, setSectionBusyKey] = useState<SectionKey | null>(null)
+  const [sectionError, setSectionError] = useState("")
+
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+  const [sendToPartnerOpen, setSendToPartnerOpen] = useState(false)
+  const [approveOpen, setApproveOpen] = useState(false)
+  const [rejectOpen, setRejectOpen] = useState(false)
 
   const sectionsQuery = useQuery<SectionsResponse>({
     queryKey: ["onboarding-sections", operatorId],
@@ -143,60 +441,98 @@ export default function ReviewOnboardingApplicationPage() {
 
   useEffect(() => {
     setChecklist({})
-    setMessage(currentSection?.messageToPartner || "")
-    setInternalNote(currentSection?.internalNote || "")
-    setDecision(currentSection?.status === "needs_changes" ? "needs_changes" : "approved")
-    setSaveError("")
-  }, [selected, currentSection?.messageToPartner, currentSection?.internalNote, currentSection?.status])
+    setFlaggingKey(null)
+    setNoteEditingKey(null)
+    setSectionError("")
+  }, [selected])
 
   const companyName = (snapshotQuery.data?.draft?.companyName as string) || `Partner #${operatorId}`
-  const cacDocuments = useMemo(() => snapshotQuery.data?.documents.filter((doc) => doc.type === "cac") || [], [snapshotQuery.data])
 
-  const saveDecision = async () => {
-    if (decision === "needs_changes" && message.trim().length < 1) {
-      setSaveError("A message to the partner is required when requesting changes.")
-      return
-    }
-    setSaving(true)
-    setSaveError("")
+  const approveSection = async (key: SectionKey) => {
+    setSectionBusyKey(key)
+    setSectionError("")
     try {
-      const response = await fetch(`/api/admin/operator-onboarding/${operatorId}/sections/${selected}/decide`, {
+      const response = await fetch(`/api/admin/operator-onboarding/${operatorId}/sections/${key}/decide`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ actor: `admin:${admin.id}`, decision, message: message.trim(), internalNote: internalNote.trim() }),
+        body: JSON.stringify({ actor: `admin:${admin.id}`, decision: "approved" }),
       })
       const payload = await response.json().catch(() => null)
-      if (!response.ok) throw new Error(payload?.message || "Unable to save this decision")
+      if (!response.ok) throw new Error(payload?.message || "Unable to approve this section")
       await sectionsQuery.refetch()
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Unable to save this decision")
+      setSectionError(err instanceof Error ? err.message : "Unable to approve this section")
     } finally {
-      setSaving(false)
+      setSectionBusyKey(null)
     }
   }
 
-  const requestChangesOnWholeApplication = async () => {
-    const reason = window.prompt("Reason to send back to the partner (visible to them):")
-    if (!reason || !reason.trim()) return
-    setFinalBusy(true)
-    setFinalError("")
+  const openFlag = (key: SectionKey) => {
+    const section = sectionsQuery.data?.sections.find((candidate) => candidate.sectionKey === key)
+    setFlaggingKey(key)
+    setFlagMessage(section?.messageToPartner || "")
+    setNoteEditingKey(null)
+    setSectionError("")
+  }
+
+  const submitFlag = async () => {
+    if (!flaggingKey) return
+    if (!flagMessage.trim()) {
+      setSectionError("A message to the partner is required.")
+      return
+    }
+    setSectionBusyKey(flaggingKey)
+    setSectionError("")
     try {
-      const response = await fetch(`/api/admin/operator-onboarding/${operatorId}/reject`, {
+      const response = await fetch(`/api/admin/operator-onboarding/${operatorId}/sections/${flaggingKey}/decide`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ version: snapshotQuery.data?.version, reason: reason.trim(), actor: `admin:${admin.id}` }),
+        body: JSON.stringify({ actor: `admin:${admin.id}`, decision: "needs_changes", message: flagMessage.trim() }),
       })
       const payload = await response.json().catch(() => null)
-      if (!response.ok) throw new Error(payload?.message || "Unable to request changes")
-      window.location.href = "/dashboard/operators/onboarding"
+      if (!response.ok) throw new Error(payload?.message || "Unable to flag this section")
+      setFlaggingKey(null)
+      await sectionsQuery.refetch()
     } catch (err) {
-      setFinalError(err instanceof Error ? err.message : "Unable to request changes")
+      setSectionError(err instanceof Error ? err.message : "Unable to flag this section")
     } finally {
-      setFinalBusy(false)
+      setSectionBusyKey(null)
+    }
+  }
+
+  const openNote = (key: SectionKey) => {
+    const section = sectionsQuery.data?.sections.find((candidate) => candidate.sectionKey === key)
+    setNoteEditingKey(key)
+    setNoteText(section?.internalNote || "")
+    setFlaggingKey(null)
+    setSectionError("")
+  }
+
+  const submitNote = async () => {
+    if (!noteEditingKey) return
+    setSectionBusyKey(noteEditingKey)
+    setSectionError("")
+    try {
+      const response = await fetch(`/api/admin/operator-onboarding/${operatorId}/sections/${noteEditingKey}/note`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actor: `admin:${admin.id}`, note: noteText.trim() }),
+      })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(payload?.message || "Unable to save this note")
+      setNoteEditingKey(null)
+      await sectionsQuery.refetch()
+    } catch (err) {
+      setSectionError(err instanceof Error ? err.message : "Unable to save this note")
+    } finally {
+      setSectionBusyKey(null)
     }
   }
 
   const summary = sectionsQuery.data?.summary
+  const allSections = sectionsQuery.data?.sections || []
+  const flaggedSections = allSections.filter((section) => section.status === "needs_changes")
+  const nonApprovedSections = allSections.filter((section) => section.status !== "approved")
 
   if (sectionsQuery.isLoading || snapshotQuery.isLoading) {
     return (
@@ -224,38 +560,69 @@ export default function ReviewOnboardingApplicationPage() {
     )
   }
 
+  let primaryLabel = "Review all sections"
+  let primaryTone: "amber" | "green" | "disabled" = "disabled"
+  let primaryAction: (() => void) | null = null
+  if (flaggedSections.length > 0) {
+    primaryLabel = `Send to partner (${flaggedSections.length} flagged)`
+    primaryTone = "amber"
+    primaryAction = () => setSendToPartnerOpen(true)
+  } else if (summary?.allApproved) {
+    primaryLabel = "Approve application"
+    primaryTone = "green"
+    primaryAction = () => setApproveOpen(true)
+  }
+
   return (
     <main className="space-y-6 p-5 sm:p-8">
       <div>
         <Link href="/dashboard/operators/onboarding" className="text-sm font-semibold text-[#07845f] hover:underline">Partner onboarding / {companyName}</Link>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
           <h1 className="font-brand text-3xl font-bold text-[#17201c]">Review application</h1>
-          <div className="flex flex-wrap items-center gap-3">
-            {summary && <span className="text-sm font-semibold text-[#49615b]">{summary.approved} of {summary.total} sections approved</span>}
+          <div className="flex items-center gap-2">
+            {summary && <span className="hidden text-sm font-semibold text-[#49615b] sm:inline">{summary.approved} of {summary.total} sections approved</span>}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMoreMenuOpen((value) => !value)}
+                aria-label="More actions"
+                className="inline-flex size-10 items-center justify-center rounded-lg border border-[#d9dfdc] bg-white text-[#44544e] hover:bg-[#f7f9f8]"
+              >
+                <MoreHorizontal className="size-4" />
+              </button>
+              {moreMenuOpen && (
+                <div className="absolute right-0 z-20 mt-2 w-52 rounded-lg border border-[#dbe2de] bg-white p-1 shadow-lg" onMouseLeave={() => setMoreMenuOpen(false)}>
+                  <button
+                    type="button"
+                    onClick={() => { setMoreMenuOpen(false); setRejectOpen(true) }}
+                    className="block w-full rounded-md px-3 py-2 text-left text-sm font-semibold text-[#a43229] hover:bg-[#fff0ee]"
+                  >
+                    Reject application…
+                  </button>
+                </div>
+              )}
+            </div>
             <button
               type="button"
-              disabled={finalBusy}
-              onClick={() => void requestChangesOnWholeApplication()}
-              className="inline-flex items-center justify-center rounded-lg border border-[#f4d0ca] bg-[#fff0ee] px-4 py-2.5 text-sm font-bold text-[#a43229] hover:bg-[#ffe1dc] disabled:opacity-60"
+              disabled={!primaryAction}
+              onClick={() => primaryAction?.()}
+              title={primaryTone === "disabled" ? "Review all sections before you can send changes or approve" : undefined}
+              className={`inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-bold ${
+                primaryTone === "amber" ? "bg-[#f0b429] text-[#5c3d00] hover:bg-[#e0a51f]"
+                : primaryTone === "green" ? "bg-[#07845f] text-white hover:bg-[#056b4d]"
+                : "cursor-not-allowed bg-[#edf1ef] text-[#9aa39e]"
+              }`}
             >
-              Request changes
+              {primaryLabel}
             </button>
-            <Link
-              href={`/dashboard/operators/${operatorId}?tab=compliance`}
-              className={`inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-bold text-white ${summary?.allApproved ? "bg-[#07845f] hover:bg-[#056b4d]" : "bg-[#9fc9b9] pointer-events-none"}`}
-              title={summary?.allApproved ? "All sections approved - finish on the partner profile" : "Approve all 5 sections first"}
-            >
-              Approve application
-            </Link>
           </div>
         </div>
-        {finalError && <p className="mt-2 text-sm font-semibold text-[#a43229]">{finalError}</p>}
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[220px_minmax(0,1fr)_340px]">
         <aside className="space-y-2">
           <p className="px-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#78817d]">Sections</p>
-          {sectionsQuery.data?.sections.map((section) => {
+          {allSections.map((section) => {
             const isActive = selected === section.sectionKey
             return (
               <button
@@ -343,60 +710,143 @@ export default function ReviewOnboardingApplicationPage() {
           )}
         </section>
 
-        <aside className="h-fit rounded-2xl border border-[#dbe2de] bg-white p-5">
-          <h3 className="font-brand text-lg font-bold text-[#17201c]">Decision: {SECTION_LABELS[selected]}</h3>
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setDecision("approved")}
-              className={`rounded-lg border px-3 py-2 text-sm font-bold ${decision === "approved" ? "border-[#0d7d5f] bg-[#eaf9f3] text-[#0d7d5f]" : "border-[#d9dfdc] bg-white text-[#44544e]"}`}
-            >
-              Approve
-            </button>
-            <button
-              type="button"
-              onClick={() => setDecision("needs_changes")}
-              className={`rounded-lg border px-3 py-2 text-sm font-bold ${decision === "needs_changes" ? "border-[#a43229] bg-[#fff0ee] text-[#a43229]" : "border-[#d9dfdc] bg-white text-[#44544e]"}`}
-            >
-              Needs changes
-            </button>
+        <aside className="h-fit space-y-4 rounded-2xl border border-[#dbe2de] bg-white p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-brand text-lg font-bold text-[#17201c]">{SECTION_LABELS[selected]}</h3>
+            <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] ${sectionStatusTone(currentSection?.status || "pending")}`}>
+              {sectionStatusLabel(currentSection?.status || "pending")}
+            </span>
           </div>
 
-          <label className="mt-4 block text-sm font-bold text-[#17201c]">
-            Message to partner{decision === "needs_changes" && <span className="text-[#a43229]"> (required)</span>}
-            <textarea
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-              rows={3}
-              placeholder="Required when you request changes"
-              className="mt-2 block w-full rounded-lg border border-[#cbd5d0] bg-white px-3 py-2 text-sm outline-none focus:border-[#0d7d5f]"
-            />
-          </label>
+          {sectionError && <p className="text-sm font-semibold text-[#a43229]">{sectionError}</p>}
 
-          <label className="mt-4 block text-sm font-bold text-[#17201c]">
-            Internal note
-            <textarea
-              value={internalNote}
-              onChange={(event) => setInternalNote(event.target.value)}
-              rows={3}
-              placeholder="Only admins see this"
-              className="mt-2 block w-full rounded-lg border border-[#cbd5d0] bg-white px-3 py-2 text-sm outline-none focus:border-[#0d7d5f]"
-            />
-          </label>
+          {flaggingKey === selected ? (
+            <div className="space-y-3">
+              <label className="block text-sm font-bold text-[#17201c]">
+                Message to partner <span className="text-[#a43229]">(required)</span>
+                <textarea
+                  autoFocus
+                  value={flagMessage}
+                  onChange={(event) => setFlagMessage(event.target.value)}
+                  rows={4}
+                  placeholder="Explain what needs to change"
+                  className="mt-2 block w-full rounded-lg border border-[#cbd5d0] bg-white px-3 py-2 text-sm outline-none focus:border-[#0d7d5f]"
+                />
+              </label>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setFlaggingKey(null)} className="flex-1 rounded-lg border border-[#d9dfdc] bg-white px-3 py-2 text-sm font-bold text-[#44544e] hover:bg-[#f7f9f8]">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={sectionBusyKey === selected}
+                  onClick={() => void submitFlag()}
+                  className="flex-1 rounded-lg bg-[#a43229] px-3 py-2 text-sm font-bold text-white hover:bg-[#8c2a22] disabled:opacity-60"
+                >
+                  {sectionBusyKey === selected ? "Saving…" : "Flag section"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={sectionBusyKey === selected}
+                onClick={() => void approveSection(selected)}
+                className="rounded-lg border border-[#0d7d5f] bg-[#eaf9f3] px-3 py-2 text-sm font-bold text-[#0d7d5f] hover:bg-[#d7f3e6] disabled:opacity-60"
+              >
+                {sectionBusyKey === selected ? "Saving…" : "Approve section"}
+              </button>
+              <button
+                type="button"
+                disabled={sectionBusyKey === selected}
+                onClick={() => openFlag(selected)}
+                className="rounded-lg border border-[#d9dfdc] bg-white px-3 py-2 text-sm font-bold text-[#44544e] hover:bg-[#f7f9f8] disabled:opacity-60"
+              >
+                Flag section
+              </button>
+            </div>
+          )}
 
-          {saveError && <p className="mt-3 text-sm font-semibold text-[#a43229]">{saveError}</p>}
+          {currentSection?.status === "needs_changes" && currentSection.messageToPartner && flaggingKey !== selected && (
+            <div className="rounded-lg border border-[#f4d0ca] bg-[#fff0ee] p-3 text-xs text-[#a43229]">
+              <p className="font-bold uppercase tracking-[0.06em]">Message sent to partner</p>
+              <p className="mt-1">{currentSection.messageToPartner}</p>
+            </div>
+          )}
 
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void saveDecision()}
-            className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#056b4d] disabled:opacity-60"
-          >
-            {saving && <Loader2 className="size-4 animate-spin" />}
-            Save decision
-          </button>
+          <div className="border-t border-[#edf1ef] pt-3">
+            {noteEditingKey === selected ? (
+              <div className="space-y-2">
+                <textarea
+                  autoFocus
+                  value={noteText}
+                  onChange={(event) => setNoteText(event.target.value)}
+                  rows={3}
+                  placeholder="Only admins see this"
+                  className="block w-full rounded-lg border border-[#cbd5d0] bg-white px-3 py-2 text-sm outline-none focus:border-[#0d7d5f]"
+                />
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setNoteEditingKey(null)} className="rounded-lg border border-[#d9dfdc] bg-white px-3 py-1.5 text-xs font-bold text-[#44544e] hover:bg-[#f7f9f8]">
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sectionBusyKey === selected}
+                    onClick={() => void submitNote()}
+                    className="rounded-lg bg-[#17201c] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#2a3530] disabled:opacity-60"
+                  >
+                    {sectionBusyKey === selected ? "Saving…" : "Save note"}
+                  </button>
+                </div>
+              </div>
+            ) : currentSection?.internalNote ? (
+              <button type="button" onClick={() => openNote(selected)} className="w-full rounded-lg border border-dashed border-[#d9dfdc] bg-[#f9fbfa] p-3 text-left hover:bg-[#f2f5f3]">
+                <span className="block text-[10px] font-bold uppercase tracking-[0.06em] text-[#9aa39e]">Internal note</span>
+                <span className="mt-1 block text-xs text-[#49615b]">{currentSection.internalNote}</span>
+              </button>
+            ) : (
+              <button type="button" onClick={() => openNote(selected)} className="text-xs font-bold text-[#68716d] hover:text-[#0d7d5f] hover:underline">
+                + Add internal note
+              </button>
+            )}
+          </div>
         </aside>
       </div>
+
+      {sendToPartnerOpen && (
+        <SendToPartnerModal
+          operatorId={operatorId}
+          adminId={admin.id}
+          companyName={companyName}
+          sections={nonApprovedSections}
+          onClose={() => setSendToPartnerOpen(false)}
+          onSuccess={async () => {
+            setSendToPartnerOpen(false)
+            await sectionsQuery.refetch()
+          }}
+        />
+      )}
+
+      {approveOpen && snapshotQuery.data && (
+        <ApproveApplicationModal
+          operatorId={operatorId}
+          companyName={companyName}
+          snapshot={snapshotQuery.data}
+          onClose={() => setApproveOpen(false)}
+          onSuccess={() => { window.location.href = "/dashboard/operators/onboarding" }}
+        />
+      )}
+
+      {rejectOpen && snapshotQuery.data && (
+        <RejectApplicationModal
+          operatorId={operatorId}
+          companyName={companyName}
+          version={snapshotQuery.data.version}
+          onClose={() => setRejectOpen(false)}
+          onSuccess={() => { window.location.href = "/dashboard/operators/onboarding" }}
+        />
+      )}
     </main>
   )
 }
