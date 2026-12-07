@@ -57,10 +57,11 @@ function KycReviewNotifications() {
   if (!enabled || (!error && !data)) return null
   return (
     <Link href="/dashboard/verifications" role={error ? "alert" : undefined}
-      aria-label={error ? "KYC review notifications unavailable. Open verifications." : `${data} pending KYC reviews`}
+      title="Traveler identity (BVN/NIN) verification queue — not partner/operator onboarding"
+      aria-label={error ? "Traveler KYC review notifications unavailable. Open verifications." : `${data} pending traveler KYC reviews`}
       className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-[#f1e0a9] bg-[#fff6dc] px-3 py-2 text-xs font-bold text-[#8a6500]">
       <ShieldCheck className="size-4" />
-      <span className="hidden sm:inline">{error ? "KYC alerts unavailable" : "KYC reviews"}</span>
+      <span className="hidden sm:inline">{error ? "KYC alerts unavailable" : "Traveler KYC"}</span>
       {!error && <span aria-live="polite">{data}</span>}
     </Link>
   )

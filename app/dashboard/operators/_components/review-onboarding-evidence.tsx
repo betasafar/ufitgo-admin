@@ -73,45 +73,109 @@ export function ReviewOnboardingEvidence({ operatorId }: { operatorId: string })
     finally { setBusy(false) }
   }
   const cacDocuments = snapshot?.documents.filter((document) => document.type === "cac") ?? []
-  return <div className="mt-8 rounded-2xl border border-[#edf1ef] bg-[#fafcfa] p-5">
-    <h4 className="font-brand text-lg font-bold text-[#17201c]">Owner onboarding review</h4>
-    <p className="mt-2 text-sm text-[#68716d]">Review the submitted application and private CAC certificate. Confirm the registered legal name matches the resolved settlement account exactly before approval.</p>
-    {loading && <p className="mt-3 text-sm">Loading review...</p>}
-    {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-    {stale && <button type="button" className="mt-2 underline" onClick={() => setAttempt((value) => value + 1)}>Reload review</button>}
-    {snapshot && <div className="mt-4 space-y-4 text-sm">
-      <details><summary className="cursor-pointer font-bold">Submitted application details</summary>
-        <dl className="mt-3 grid gap-2 md:grid-cols-2">{Object.entries(snapshot.draft).map(([key, value]) =>
-          <div key={key}><dt className="font-semibold">{key.replace(/([A-Z])/g, " $1")}</dt><dd className="break-words">{Array.isArray(value) ? value.join(", ") : typeof value === "boolean" ? (value ? "Yes" : "No") : String(value ?? "—")}</dd></div>)}</dl>
-      </details>
-      <div><h5 className="font-bold">Private onboarding documents</h5>
-        {snapshot.documents.length === 0 && <p>No documents found.</p>}
-        <ul className="mt-2 space-y-2">{snapshot.documents.map((doc) => <li key={doc.id}>
-          <a href={`${base}/evidence/${encodeURIComponent(doc.id)}/download`} className="font-semibold text-[#0d7d5f] underline">
-            {doc.type.replaceAll("_", " ")} — uploaded {new Date(doc.uploadedAt).toLocaleDateString()}
-          </a></li>)}</ul>
+  const inputClass = "mt-2 block w-full rounded-lg border border-[#cbd5d0] bg-white px-3 py-2 text-sm text-[#17201c] outline-none focus:border-[#0d7d5f]"
+  return <section className="rounded-2xl border border-[#07845f]/30 bg-[#f6fbf9] p-6">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff6dc] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#8a6500]">Action required</span>
+        <h4 className="mt-2 font-brand text-xl font-bold text-[#17201c]">Owner onboarding review</h4>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#68716d]">Review the submitted application and private CAC certificate. Confirm the registered legal name matches the resolved settlement account exactly before approval.</p>
       </div>
-      <label className="block font-semibold">Reviewed CAC certificate
-        <select value={cacId} onChange={(event) => { setCacId(event.target.value); setReviewedCac(false) }} className="mt-1 block w-full rounded border p-2">
-          <option value="">Select the CAC certificate you reviewed</option>
-          {cacDocuments.map((doc) => <option key={doc.id} value={doc.id}>{doc.id} — {new Date(doc.uploadedAt).toLocaleDateString()}</option>)}
-        </select>
-      </label>
-      <label className="flex gap-2"><input type="checkbox" checked={reviewedCac} onChange={(event) => setReviewedCac(event.target.checked)} /> I downloaded and reviewed the selected CAC certificate.</label>
-      <p>Application company name: <strong>{String(snapshot.draft.companyName || "—")}</strong></p>
-      <label className="block font-semibold">Registered legal name on CAC
-        <input value={legalName} maxLength={200} onChange={(event) => { setLegalName(event.target.value); setReviewedName(false) }} className="mt-1 block w-full rounded border p-2" />
-      </label>
-      <label className="flex gap-2"><input type="checkbox" checked={reviewedName} onChange={(event) => setReviewedName(event.target.checked)} /> I confirmed this legal name against the CAC and application.</label>
-      {snapshot.candidate ? <p>Settlement: bank code <strong>{snapshot.candidate.bankCode}</strong>, account <strong>{snapshot.candidate.accountNumber}</strong>, resolved name <strong>{snapshot.candidate.accountName}</strong></p> : <p>No pending settlement candidate is available.</p>}
-      <label className="flex gap-2"><input type="checkbox" checked={reviewedBank} onChange={(event) => setReviewedBank(event.target.checked)} /> I confirmed the displayed settlement account and resolved name match the registered legal name.</label>
-      <label className="block font-semibold">Review reason / rejection instructions
-        <textarea value={reason} maxLength={1000} onChange={(event) => setReason(event.target.value)} className="mt-1 block w-full rounded border p-2" />
-      </label>
-      <div className="flex flex-wrap gap-3">
-        <button type="button" disabled={busy || stale} onClick={() => void decide("approve")} className="rounded bg-[#0d7d5f] px-4 py-2 font-semibold text-white disabled:opacity-50">Approve application</button>
-        <button type="button" disabled={busy || stale} onClick={() => void decide("reject")} className="rounded border border-red-700 px-4 py-2 font-semibold text-red-700 disabled:opacity-50">Reject application</button>
+    </div>
+
+    {loading && <p className="mt-4 text-sm text-[#68716d]">Loading review…</p>}
+    {error && <p role="alert" className="mt-4 rounded-lg border border-[#f4d0ca] bg-[#fff0ee] px-4 py-3 text-sm font-semibold text-[#a43229]">{error}</p>}
+    {stale && (
+      <button type="button" className="mt-3 text-sm font-bold text-[#0d7d5f] hover:underline" onClick={() => setAttempt((value) => value + 1)}>
+        Reload review
+      </button>
+    )}
+
+    {snapshot && (
+      <div className="mt-6 space-y-5">
+        <details className="rounded-xl border border-[#e5ebe8] bg-white p-4">
+          <summary className="cursor-pointer text-sm font-bold text-[#17201c]">Submitted application details</summary>
+          <dl className="mt-4 grid gap-3 md:grid-cols-2">
+            {Object.entries(snapshot.draft).map(([key, value]) => (
+              <div key={key} className="rounded-lg border border-[#edf1ef] bg-[#f9fbfa] p-3">
+                <dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">{key.replace(/([A-Z])/g, " $1")}</dt>
+                <dd className="mt-1 break-words text-sm font-semibold text-[#17201c]">{Array.isArray(value) ? value.join(", ") : typeof value === "boolean" ? (value ? "Yes" : "No") : String(value ?? "—")}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+
+        <div className="rounded-xl border border-[#e5ebe8] bg-white p-4">
+          <h5 className="text-sm font-bold text-[#17201c]">Private onboarding documents</h5>
+          {snapshot.documents.length === 0 ? (
+            <p className="mt-2 text-sm text-[#68716d]">No documents found.</p>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {snapshot.documents.map((doc) => (
+                <li key={doc.id}>
+                  <a href={`${base}/evidence/${encodeURIComponent(doc.id)}/download`} className="text-sm font-semibold text-[#0d7d5f] underline">
+                    {doc.type.replaceAll("_", " ")} — uploaded {new Date(doc.uploadedAt).toLocaleDateString()}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-[#e5ebe8] bg-white p-4">
+          <label className="block text-sm font-bold text-[#17201c]">
+            Reviewed CAC certificate
+            <select value={cacId} onChange={(event) => { setCacId(event.target.value); setReviewedCac(false) }} className={inputClass}>
+              <option value="">Select the CAC certificate you reviewed</option>
+              {cacDocuments.map((doc) => <option key={doc.id} value={doc.id}>{doc.id} — {new Date(doc.uploadedAt).toLocaleDateString()}</option>)}
+            </select>
+          </label>
+          <label className="mt-3 flex items-start gap-2 text-sm text-[#49615b]">
+            <input type="checkbox" className="mt-0.5" checked={reviewedCac} onChange={(event) => setReviewedCac(event.target.checked)} />
+            I downloaded and reviewed the selected CAC certificate.
+          </label>
+        </div>
+
+        <div className="rounded-xl border border-[#e5ebe8] bg-white p-4">
+          <p className="text-sm text-[#49615b]">Application company name: <strong className="text-[#17201c]">{String(snapshot.draft.companyName || "—")}</strong></p>
+          <label className="mt-3 block text-sm font-bold text-[#17201c]">
+            Registered legal name on CAC
+            <input value={legalName} maxLength={200} onChange={(event) => { setLegalName(event.target.value); setReviewedName(false) }} className={inputClass} />
+          </label>
+          <label className="mt-3 flex items-start gap-2 text-sm text-[#49615b]">
+            <input type="checkbox" className="mt-0.5" checked={reviewedName} onChange={(event) => setReviewedName(event.target.checked)} />
+            I confirmed this legal name against the CAC and application.
+          </label>
+        </div>
+
+        <div className="rounded-xl border border-[#e5ebe8] bg-white p-4">
+          {snapshot.candidate ? (
+            <p className="text-sm text-[#49615b]">
+              Settlement: bank code <strong className="text-[#17201c]">{snapshot.candidate.bankCode}</strong>, account <strong className="text-[#17201c]">{snapshot.candidate.accountNumber}</strong>, resolved name <strong className="text-[#17201c]">{snapshot.candidate.accountName}</strong>
+            </p>
+          ) : (
+            <p className="text-sm text-[#68716d]">No pending settlement candidate is available.</p>
+          )}
+          <label className="mt-3 flex items-start gap-2 text-sm text-[#49615b]">
+            <input type="checkbox" className="mt-0.5" checked={reviewedBank} onChange={(event) => setReviewedBank(event.target.checked)} />
+            I confirmed the displayed settlement account and resolved name match the registered legal name.
+          </label>
+        </div>
+
+        <label className="block text-sm font-bold text-[#17201c]">
+          Review reason / rejection instructions
+          <textarea value={reason} maxLength={1000} onChange={(event) => setReason(event.target.value)} rows={3} className={inputClass} />
+        </label>
+
+        <div className="flex flex-wrap gap-3 pt-1">
+          <button type="button" disabled={busy || stale} onClick={() => void decide("approve")} className="inline-flex items-center justify-center rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#056b4d] disabled:opacity-50">
+            Approve application
+          </button>
+          <button type="button" disabled={busy || stale} onClick={() => void decide("reject")} className="inline-flex items-center justify-center rounded-lg border border-[#f4d0ca] bg-[#fff0ee] px-4 py-2.5 text-sm font-bold text-[#a43229] hover:bg-[#ffe1dc] disabled:opacity-50">
+            Reject application
+          </button>
+        </div>
       </div>
-    </div>}
-  </div>
+    )}
+  </section>
 }

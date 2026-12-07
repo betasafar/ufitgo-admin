@@ -345,6 +345,7 @@ export default function OperatorDetailPage() {
   const params = useParams<{ id: string }>()
   const operatorId = params.id
   const [activeTab, setActiveTab] = useState("overview")
+  const [showLegacyDocuments, setShowLegacyDocuments] = useState(false)
   const [operator, setOperator] = useState<OperatorRecord | null>(null)
   const [media, setMedia] = useState<OperatorMedia[]>([])
   const [mediaLoading, setMediaLoading] = useState(false)
@@ -579,7 +580,7 @@ export default function OperatorDetailPage() {
     { id: "compliance", label: "Compliance", icon: ShieldCheck },
     { id: "packages", label: "Packages", icon: BriefcaseBusiness },
     { id: "owner", label: "Owner", icon: UserRound },
-    { id: "media", label: "Past operations", icon: Video },
+    { id: "media", label: "Video showcase", icon: Video },
     { id: "reviews", label: "Pilgrim feedback", icon: Star },
   ]
 
@@ -1045,6 +1046,7 @@ export default function OperatorDetailPage() {
       {activeTab === "compliance" && (
         <section className="rounded-2xl border border-[#dbe2de] bg-white p-6">
           <h3 className="font-brand text-xl font-bold text-[#17201c]">Compliance</h3>
+          <p className="mt-1 text-sm text-[#68716d]">Partner business verification (CAC, licences, settlement account). Separate from the traveler identity (BVN/NIN) queue in the top navigation.</p>
           <div className="mt-6 grid gap-4 md:grid-cols-2">
             <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4">
               <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">Verification status</div>
@@ -1069,40 +1071,54 @@ export default function OperatorDetailPage() {
             {operator.capacity && <div className="rounded-xl border border-[#edf1ef] bg-[#f9fbfa] p-4"><div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">Capacity</div><div className="mt-3 text-sm font-bold text-[#17201c]">{operator.capacity}</div></div>}
           </div>
 
+          {operator.verificationStatus === "under_review" && operator.id && <ReviewOnboardingEvidence operatorId={String(operator.id)} />}
+
           <div className="mt-8 rounded-2xl border border-[#edf1ef] bg-[#fafcfa] p-5">
             <div className="flex items-center justify-between gap-3">
-              <h4 className="font-brand text-lg font-bold text-[#17201c]">Legacy partner documents</h4>
+              <div>
+                <h4 className="font-brand text-lg font-bold text-[#17201c]">Legacy partner documents</h4>
+                <p className="mt-1 text-xs text-[#68716d]">Old-style document uploads (separate from the onboarding application review above). Most operators onboarded through the newer flow will not have any.</p>
+              </div>
               <span className="rounded-full bg-[#eaf9f3] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#0d7d5f]">{submittedDocuments.length} files</span>
             </div>
 
-            <div className="mt-5 grid gap-3 md:grid-cols-2">
-              {requiredDocuments.map((doc) => {
-                const submitted = documentMap.get(doc.key)
-                const status = submitted?.status || "not_uploaded"
-                const label = submitted?.filename || doc.label
-                const href = submitted?.url
+            {submittedDocuments.length === 0 && !showLegacyDocuments ? (
+              <button
+                type="button"
+                onClick={() => setShowLegacyDocuments(true)}
+                className="mt-4 text-xs font-bold text-[#0d7d5f] hover:underline"
+              >
+                No legacy documents on file — show the empty checklist anyway
+              </button>
+            ) : (
+              <div className="mt-5 grid gap-3 md:grid-cols-2">
+                {requiredDocuments.map((doc) => {
+                  const submitted = documentMap.get(doc.key)
+                  const status = submitted?.status || "not_uploaded"
+                  const label = submitted?.filename || doc.label
+                  const href = submitted?.url
 
-                return (
-                  <div key={doc.key} className="rounded-xl border border-[#e5ebe8] bg-white p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="text-sm font-bold text-[#17201c]">{doc.label}</div>
-                      <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-[0.08em] ${status === "approved" ? "bg-[#eaf9f3] text-[#0c6b50]" : status === "rejected" ? "bg-[#fff0ee] text-[#b2382f]" : "bg-[#fff6dc] text-[#8a6500]"}`}>
-                        {status === "approved" ? "Verified" : status === "rejected" ? "Rejected" : status === "pending" ? "Pending" : "Not uploaded"}
-                      </span>
+                  return (
+                    <div key={doc.key} className="rounded-xl border border-[#e5ebe8] bg-white p-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="text-sm font-bold text-[#17201c]">{doc.label}</div>
+                        <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-[0.08em] ${status === "approved" ? "bg-[#eaf9f3] text-[#0c6b50]" : status === "rejected" ? "bg-[#fff0ee] text-[#b2382f]" : "bg-[#fff6dc] text-[#8a6500]"}`}>
+                          {status === "approved" ? "Verified" : status === "rejected" ? "Rejected" : status === "pending" ? "Pending" : "Not uploaded"}
+                        </span>
+                      </div>
+                      <div className="mt-3 text-sm text-[#68716d]">
+                        {href ? (
+                          <a href={href} target="_blank" rel="noreferrer" className="font-semibold text-[#0d7d5f] underline">{label}</a>
+                        ) : (
+                          <span>No file uploaded</span>
+                        )}
+                      </div>
                     </div>
-                    <div className="mt-3 text-sm text-[#68716d]">
-                      {href ? (
-                        <a href={href} target="_blank" rel="noreferrer" className="font-semibold text-[#0d7d5f] underline">{label}</a>
-                      ) : (
-                        <span>No file uploaded</span>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
-          {operator.verificationStatus === "under_review" && operator.id && <ReviewOnboardingEvidence operatorId={String(operator.id)} />}
         </section>
       )}
 
@@ -1163,8 +1179,8 @@ export default function OperatorDetailPage() {
           <section className="rounded-2xl border border-[#dbe2de] bg-white p-6">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <h3 className="font-brand text-xl font-bold text-[#17201c]">Past operations</h3>
-                <p className="mt-1 text-sm text-[#68716d]">Published social-video links for this operator.</p>
+                <h3 className="font-brand text-xl font-bold text-[#17201c]">Video showcase</h3>
+                <p className="mt-1 text-sm text-[#68716d]">Marketing videos proving past operations (TikTok/Instagram/YouTube) — not a bookings or trip history log.</p>
               </div>
               <span className="rounded-full bg-[#edf3f0] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#49615b]">{media.length} links</span>
             </div>
@@ -1276,7 +1292,7 @@ export default function OperatorDetailPage() {
           <section className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#07845f]">Past operations</p>
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#07845f]">Video showcase</p>
                 <h2 id="media-help-title" className="mt-1 font-brand text-xl font-bold text-[#17201c]">Add a video link</h2>
               </div>
               <button type="button" onClick={() => setShowMediaHelp(false)} aria-label="Close help" className="inline-flex size-8 items-center justify-center rounded-full text-[#68716d] hover:bg-[#edf3f0] hover:text-[#17201c]"><X className="size-4" /></button>
