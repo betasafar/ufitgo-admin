@@ -15,6 +15,7 @@ type Payout = {
   status: "awaiting_review" | "held" | "awaiting_approval" | "approved" | "submitted" | "paid" | "investigation_required"
   holdReason: string | null
   payoutRoute: "manual_review" | "auto"
+  payoutProvider: "providus" | "paystack"
   maker: string | null
   checker: string | null
   proposalId: string | null
@@ -42,6 +43,10 @@ type Payout = {
 }
 type Destination = { id: string; bankCode: string; accountNumber: string; accountName: string }
 type ProvidusDestination = Destination & { providerBankCode: string; providerBankName: string; providerAccountName: string }
+
+function providerLabel(item: Payout) {
+  return item.payoutProvider === "paystack" ? "Paystack" : "Providus"
+}
 
 function money(value: string) {
   const amount = Number(value)
@@ -183,6 +188,7 @@ export function ManualPayoutQueue() {
   }
 
   async function previewProvidus(item: Payout) {
+    const label = providerLabel(item)
     setBusy(item.id)
     setError("")
     setProvidusDestinations(current => {
@@ -194,7 +200,7 @@ export function ManualPayoutQueue() {
       const response = await fetch(`/api/admin/settlement-policy/payout-queue/${encodeURIComponent(item.id)}/providus-destination`, { cache: "no-store" })
       const data: unknown = await response.json()
       if (!response.ok) {
-        let message = "Providus destination verification failed."
+        let message = `${label} destination verification failed.`
         if (data && typeof data === "object" && "message" in data && typeof data.message === "string") {
           message = data.message
         }
@@ -208,7 +214,7 @@ export function ManualPayoutQueue() {
           !("providerBankCode" in data) || typeof data.providerBankCode !== "string" ||
           !("providerBankName" in data) || typeof data.providerBankName !== "string" ||
           !("providerAccountName" in data) || typeof data.providerAccountName !== "string") {
-        throw new Error("Providus destination response was invalid.")
+        throw new Error(`${label} destination response was invalid.`)
       }
       const destination: ProvidusDestination = {
         id: data.id, bankCode: data.bankCode, accountNumber: data.accountNumber, accountName: data.accountName,
@@ -217,7 +223,7 @@ export function ManualPayoutQueue() {
       }
       setProvidusDestinations(current => ({ ...current, [item.id]: destination }))
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Providus destination verification failed.")
+      setError(err instanceof Error ? err.message : `${label} destination verification failed.`)
     } finally {
       setBusy(null)
     }
@@ -237,10 +243,11 @@ export function ManualPayoutQueue() {
     queueContent = <p className="mt-4 text-sm text-[#68716d]">{emptyMessage}</p>
   } else {
     queueContent = <div className="mt-4 space-y-3">{items.map(item => {
+      const provider = providerLabel(item)
       const statusLabels: Record<Payout["status"], string> = {
         held: "Held for review", awaiting_review: "Awaiting proposal",
         awaiting_approval: "Awaiting second approval", approved: "Approved, not paid",
-        submitted: "Submitted to Providus", paid: "Paid (confirmed by Providus)",
+        submitted: `Submitted to ${provider}`, paid: `Paid (confirmed by ${provider})`,
         investigation_required: "Investigation required",
       }
       const paymentMethodLabels: Record<string, string> = { wallet: "UfitFlex", paystack: "Paystack", opay: "OPay" }
@@ -254,16 +261,16 @@ export function ManualPayoutQueue() {
       const environmentLabel = item.reservationEnvironment === "sandbox" ? "sandbox " : ""
       if (item.status === "approved" || item.status === "submitted") {
         if (item.reservedKobo && !item.reservationReleased) {
-          reservationNotice = <p className="mt-1 text-[#08734f]">Providus {environmentLabel}funds reserved: {money(String(Number(item.reservedKobo) / 100))} (includes an estimated {money(String(Number(item.feeBufferKobo) / 100))} transfer-fee buffer against the latest reviewed statement). Reserved is not the same as paid.</p>
+          reservationNotice = <p className="mt-1 text-[#08734f]">{provider} {environmentLabel}funds reserved: {money(String(Number(item.reservedKobo) / 100))} (includes an estimated {money(String(Number(item.feeBufferKobo) / 100))} transfer-fee buffer against the latest reviewed statement). Reserved is not the same as paid.</p>
         } else {
           reservationNotice = <p role="alert" className="mt-1 text-red-700">Approved with no recorded fund reservation. Do not submit for payout; contact engineering.</p>
         }
       } else if (item.status === "paid" && item.reservedKobo) {
-        reservationNotice = <p className="mt-1 text-[#68716d]">Reserved funds ({money(String(Number(item.reservedKobo) / 100))}) were released after Providus confirmed this payout.</p>
+        reservationNotice = <p className="mt-1 text-[#68716d]">Reserved funds ({money(String(Number(item.reservedKobo) / 100))}) were released after {provider} confirmed this payout.</p>
       }
       const previousFailure = item.submissionStatus === "FAILED" && item.status !== "submitted"
         ? <p role="status" className="mt-2 rounded-lg bg-[#fdecec] p-3 text-red-700">
-            Previous transfer failed at Providus{item.submissionProviderRef ? ` (reference ${item.submissionProviderRef})` : ""}: {item.submissionFailureReason || "no reason given"}. Its reserved funds were released. Review and propose it again.
+            Previous transfer failed at {provider}{item.submissionProviderRef ? ` (reference ${item.submissionProviderRef})` : ""}: {item.submissionFailureReason || "no reason given"}. Its reserved funds were released. Review and propose it again.
           </p>
         : null
 
@@ -281,9 +288,9 @@ export function ManualPayoutQueue() {
       return <article key={item.id} className="rounded-lg border border-[#e5eae7] p-4 text-sm">
         <div className="flex flex-wrap justify-between gap-2">
           <p className="font-bold">{item.operatorName || `Operator ${item.operatorId}`} · {item.bookingRef || `Booking ${item.bookingId}`}</p>
-          <p className="font-bold">{item.payoutRoute === "auto" ? <span className="mr-2 rounded-full bg-[#eaf7f1] px-2 py-0.5 text-xs text-[#08734f]">Automatic</span> : null}{statusLabels[item.status]}</p>
+          <p className="font-bold"><span className="mr-2 rounded-full bg-[#f3f6f4] px-2 py-0.5 text-xs text-[#17201c]">Pays from {provider}</span>{item.payoutRoute === "auto" ? <span className="mr-2 rounded-full bg-[#eaf7f1] px-2 py-0.5 text-xs text-[#08734f]">Automatic</span> : null}{statusLabels[item.status]}</p>
         </div>
-        {item.payoutRoute === "auto" && item.status === "awaiting_review" ? <p className="mt-1 text-[#68716d]">Queued for automatic Providus payout within the configured limits. If it falls outside policy it moves back to manual review.</p> : null}
+        {item.payoutRoute === "auto" && item.status === "awaiting_review" ? <p className="mt-1 text-[#68716d]">Queued for automatic {provider} payout within the configured limits. If it falls outside policy it moves back to manual review.</p> : null}
         <p className="mt-2 break-all text-[#68716d]">Payment {item.paymentReference}</p>
         <p className="mt-2">Gross {money(item.grossAmount)} · Commission {money(item.platformCommission)} · Operator share <strong>{money(item.operatorAmount)}</strong></p>
         <p className="mt-2 text-[#68716d]">Payment: {item.paymentStatus} · Settlement: {item.settlementStatus} · Refund: {item.refundStatus} · Booking: {item.bookingStatus || "Unavailable"}</p>
@@ -291,12 +298,12 @@ export function ManualPayoutQueue() {
         {item.walletFundingSources?.length ? <p className="mt-1 text-[#68716d]">UfitFlex debit tracking: {item.walletFundingSources.map((source, index) => (
           <span key={`${source.provider}-${source.environment}-${index}`}>{index ? " · " : ""}{source.provider} ({source.environment}): {money(String(source.amountKobo / 100))}</span>
         ))}. Callback attribution is not proof of available provider funds or payout authorization.</p> : <p className="mt-1 text-[#68716d]">No linked UfitFlex funding breakdown recorded for this payment.</p>}
-        {item.accountNumber ? <p className="mt-2">Destination: {item.accountName} · {item.bankCode}{item.providerBankCode ? ` (Providus ${item.providerBankCode})` : ""} · {item.accountNumber}</p> : null}
+        {item.accountNumber ? <p className="mt-2">Destination: {item.accountName} · {item.bankCode}{item.providerBankCode ? ` (${provider} ${item.providerBankCode})` : ""} · {item.accountNumber}</p> : null}
         {previousFailure}
         {reservationNotice}
         {item.status === "approved" ? <div className="mt-2"><button type="button" disabled={isBusy} onClick={() => void submitPayout(item)} className="rounded-lg bg-[#08734f] px-3 py-2 font-bold text-white disabled:opacity-50">Submit payout</button></div> : null}
         {item.status === "submitted" ? <div className="mt-2 rounded-lg bg-[#f3f6f4] p-3">
-          <p>Provider submission: <strong>{({ PENDING_PROVIDER: "Pending with Providus", UNKNOWN: "Outcome unknown — needs investigation", SUCCESSFUL: "Confirmed successful", FAILED: "Failed at Providus" } as Record<string, string>)[item.submissionStatus || ""] || "Not recorded"}</strong>{item.submissionProviderRef ? ` · Reference ${item.submissionProviderRef}` : ""}</p>
+          <p>Provider submission: <strong>{({ PENDING_PROVIDER: `Pending with ${provider}`, UNKNOWN: "Outcome unknown — needs investigation", SUCCESSFUL: "Confirmed successful", FAILED: `Failed at ${provider}` } as Record<string, string>)[item.submissionStatus || ""] || "Not recorded"}</strong>{item.submissionProviderRef ? ` · Reference ${item.submissionProviderRef}` : ""}</p>
           {item.submissionFailureReason ? <p className="mt-1 text-[#8b5a00]">{item.submissionFailureReason}</p> : null}
           {item.submissionStatus && item.submissionStatus !== "SUCCESSFUL" && item.submissionStatus !== "FAILED" ? <div className="mt-2 flex flex-wrap items-start gap-2">
             <button type="button" disabled={isBusy} onClick={() => void reconcilePayout(item)} className="rounded-lg border border-[#cfe0d8] px-3 py-2 text-sm font-bold text-[#08734f] disabled:opacity-50">Check provider status</button>
@@ -307,13 +314,13 @@ export function ManualPayoutQueue() {
           </div> : null}
         </div> : null}
         {item.status === "investigation_required" ? <div className="mt-2 rounded-lg bg-[#fdecec] p-3">
-          <p className="font-bold text-red-700">Reserved funds remain locked until this payout's outcome is confirmed directly with Providus.</p>
+          <p className="font-bold text-red-700">Reserved funds remain locked until this payout's outcome is confirmed directly with {provider}.</p>
           {item.submissionResolvedBy ? <p className="mt-1 text-[#68716d]">Flagged by {item.submissionResolvedBy}{item.submissionResolutionNote ? `: ${item.submissionResolutionNote}` : ""}</p> : null}
           {item.submissionStatus === "PENDING_PROVIDER" ? <button type="button" disabled={isBusy} onClick={() => void reconcilePayout(item)} className="mt-2 rounded-lg border border-[#cfe0d8] bg-white px-3 py-2 text-sm font-bold text-[#08734f] disabled:opacity-50">Check provider status</button> : null}
         </div> : null}
         <div className="mt-2">
-          <button type="button" disabled={isBusy} onClick={() => void previewProvidus(item)} className="font-bold text-[#08734f] underline disabled:opacity-50">Check Providus destination</button>
-          {providusDestinations[item.id] ? <p className="mt-1">Providus preview: {providusDestinations[item.id].providerAccountName} · {providusDestinations[item.id].providerBankName} · {providusDestinations[item.id].providerBankCode} · {providusDestinations[item.id].accountNumber}. This preview does not authorize or send a payout.</p> : null}
+          <button type="button" disabled={isBusy} onClick={() => void previewProvidus(item)} className="font-bold text-[#08734f] underline disabled:opacity-50">Check {provider} destination</button>
+          {providusDestinations[item.id] ? <p className="mt-1">{provider} preview: {providusDestinations[item.id].providerAccountName} · {providusDestinations[item.id].providerBankName} · {providusDestinations[item.id].providerBankCode} · {providusDestinations[item.id].accountNumber}. This preview does not authorize or send a payout.</p> : null}
         </div>
         {item.status === "awaiting_review" ? <div className="mt-2">
           <button type="button" disabled={isBusy} onClick={() => void preview(item)} className="font-bold text-[#08734f] underline disabled:opacity-50">Check approved settlement account</button>
@@ -346,8 +353,9 @@ export function ManualPayoutQueue() {
       <button type="button" onClick={() => void load()} className="rounded-lg border border-[#cfe0d8] px-3 py-2 text-sm font-bold text-[#08734f]">Refresh</button>
     </div>
     <p className="mt-4 rounded-lg bg-[#fff4df] p-3 text-sm text-[#8b5a00]">
-      Approval verifies the operator&apos;s account with Providus and reserves funds against the latest reviewed
-      Providus statement for the active environment (sandbox or live, set by the Providus keys). After submitting,
+      Each payout is sent from the provider that holds the customer&apos;s money (Providus or Paystack). Approval verifies
+      the operator&apos;s account with that provider and reserves funds against its latest reviewed statement for the
+      active environment (sandbox or live, set by that provider&apos;s keys). After submitting,
       the status is checked automatically: a confirmed payout is marked paid and the operator is notified; a failed
       transfer releases its funds and returns to the queue.
     </p>
