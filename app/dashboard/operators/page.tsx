@@ -2,10 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { AppSelect } from "@/components/ui/app-select"
 import { PaginationBar } from "@/components/ui/pagination-bar"
 import Link from "next/link"
-import { BriefcaseBusiness, Building2, Filter, Mail, Phone, Plus, Search, ShieldAlert, ShieldCheck, Users } from "lucide-react"
+import { Download, Plus, Search, ShieldAlert, ShieldCheck } from "lucide-react"
 
 type OperatorRecord = {
   id?: string | number
@@ -17,7 +16,11 @@ type OperatorRecord = {
   isActive?: boolean
   closedAt?: string | null
   createdAt?: string
+  updatedAt?: string
   tier?: string
+  cacNumber?: string
+  licenceExpiryDate?: string | null
+  location?: string
   packageCount?: number | string
   totalPackages?: number | string
   totalBookings?: number | string
@@ -49,7 +52,11 @@ function normalizeOperator(raw: any): OperatorRecord {
     isActive: Boolean(raw?.isActive ?? raw?.active ?? true),
     closedAt: pick(raw?.closedAt, raw?.closed_at) ?? null,
     createdAt: pick(raw?.createdAt, raw?.created_at, raw?.joinedAt),
+    updatedAt: pick(raw?.updatedAt, raw?.updated_at),
     tier: pick(raw?.tier, raw?.commissionTier),
+    cacNumber: pick(raw?.cacNumber, raw?.cac_number),
+    licenceExpiryDate: pick(raw?.licenceExpiryDate, raw?.licence_expiry_date) ?? null,
+    location: pick(raw?.location, raw?.state, raw?.address),
     packageCount: pick(raw?.packageCount, raw?.packagesCount, raw?.totalPackages, raw?.total_packages, raw?.activePackagesCount),
     totalBookings: pick(raw?.totalBookings, raw?.bookingsCount, raw?.bookings),
     fleetSize: pick(raw?.fleetSize, raw?.fleet_size),
@@ -63,39 +70,6 @@ function normalizeOperator(raw: any): OperatorRecord {
   }
 }
 
-// Each partner type sells a different kind of product, so the listing column adapts to what's relevant.
-function getProductInfo(operator: OperatorRecord): { label: string; value: string } {
-  const type = operator.partnerType || "tour-operator"
-  switch (type) {
-    case "transport":
-      return { label: "Fleet size", value: operator.fleetSize || "—" }
-    case "sim-seller":
-      return { label: "Networks", value: operator.supportedNetworks || "—" }
-    case "exchange-agent":
-      return { label: "Currencies", value: operator.supportedCurrencies?.length ? operator.supportedCurrencies.join(", ") : "—" }
-    case "tour-guide":
-      return { label: "Expertise", value: operator.guideExpertise?.length ? String(operator.guideExpertise.length) : "—" }
-    default:
-      return { label: "Packages", value: String(Number(operator.packageCount ?? operator.totalPackages ?? 0)) }
-  }
-}
-
-function productColumnLabel(partnerType: string) {
-  switch (partnerType) {
-    case "transport":
-      return "Fleet size"
-    case "sim-seller":
-      return "Networks"
-    case "exchange-agent":
-      return "Currencies"
-    case "tour-guide":
-      return "Expertise"
-    case "all":
-      return "Products"
-    default:
-      return "Packages"
-  }
-}
 
 function statusTone(status?: string) {
   const value = (status || "pending").toLowerCase()
@@ -108,12 +82,32 @@ function statusTone(status?: string) {
   return "bg-[#fff0ee] text-[#b2382f] border border-[#f4d0ca]"
 }
 
+// Aligns raw backend status values with the partner-list taxonomy (Draft/Submitted/Action
+// required/Approved/Suspended) so the same word is used everywhere on this page.
+function statusLabel(status?: string) {
+  switch ((status || "pending").toLowerCase()) {
+    case "pending":
+      return "Draft"
+    case "under_review":
+      return "Submitted"
+    case "rejected":
+      return "Action required"
+    case "suspended":
+      return "Suspended"
+    case "closed":
+      return "Closed"
+    case "approved":
+      return "Approved"
+    default:
+      return status ? status.replaceAll("_", " ").replace(/\b\w/g, (char) => char.toUpperCase()) : "Draft"
+  }
+}
+
 function VerificationPill({ status }: { status?: string }) {
-  const value = status ? status.replaceAll("_", " ").replace(/\b\w/g, (char) => char.toUpperCase()) : "Pending"
   return (
     <span className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[11px] font-bold ${statusTone(status)}`}>
       {status && /approved|verified|active/i.test(status) ? <ShieldCheck className="size-3.5" /> : <ShieldAlert className="size-3.5" />}
-      {value}
+      {statusLabel(status)}
     </span>
   )
 }
@@ -127,6 +121,35 @@ const partnerTypeOptions = [
   { value: "tour-guide", label: "Tour guides" },
 ] as const
 
+const accountStatusOptions = [
+  { value: "all", label: "All" },
+  { value: "draft", label: "Draft" },
+  { value: "submitted", label: "Submitted" },
+  { value: "action_required", label: "Action required" },
+  { value: "approved", label: "Approved" },
+  { value: "suspended", label: "Suspended" },
+] as const
+
+type StatusCounts = { all: number; draft: number; submitted: number; action_required: number; approved: number; suspended: number }
+
+function formatRelativeTime(value?: string) {
+  if (!value) return "—"
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return "—"
+  const diffMs = Date.now() - date.getTime()
+  const diffMinutes = Math.floor(diffMs / 60_000)
+  if (diffMinutes < 1) return "Just now"
+  if (diffMinutes < 60) return `${diffMinutes} min${diffMinutes === 1 ? "" : "s"} ago`
+  const diffHours = Math.floor(diffMinutes / 60)
+  if (diffHours < 24) return `${diffHours} hour${diffHours === 1 ? "" : "s"} ago`
+  const diffDays = Math.floor(diffHours / 24)
+  if (diffDays === 0) return "Today"
+  if (diffDays === 1) return "Yesterday"
+  if (diffDays < 7) return `${diffDays} days ago`
+  if (diffDays < 30) return `${Math.floor(diffDays / 7)} week${Math.floor(diffDays / 7) === 1 ? "" : "s"} ago`
+  return formatDate(value)
+}
+
 const PAGE_SIZE = 20
 
 type OperatorsQueryResult = {
@@ -136,12 +159,13 @@ type OperatorsQueryResult = {
   limit: number
   totalPages: number
   partnerTypeCounts: Record<string, number>
+  statusCounts: StatusCounts
 }
 
-async function fetchOperators(params: { search: string; status: string; partnerType: string; page: number }): Promise<OperatorsQueryResult> {
+async function fetchOperators(params: { search: string; accountStatus: string; partnerType: string; page: number }): Promise<OperatorsQueryResult> {
   const query = new URLSearchParams({ page: String(params.page), limit: String(PAGE_SIZE) })
   if (params.search.trim()) query.set("search", params.search.trim())
-  if (params.status !== "all") query.set("verificationStatus", params.status)
+  if (params.accountStatus !== "all") query.set("accountStatus", params.accountStatus)
   if (params.partnerType !== "all") query.set("partnerType", params.partnerType)
 
   const response = await fetch(`/api/admin/operator-auth/operators?${query.toString()}`, { cache: "no-store" })
@@ -149,6 +173,7 @@ async function fetchOperators(params: { search: string; status: string; partnerT
   if (!response.ok) throw new Error(payload?.message || "Unable to load operators")
 
   const list: any[] = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.operators) ? payload.operators : Array.isArray(payload) ? payload : []
+  const emptyStatusCounts: StatusCounts = { all: 0, draft: 0, submitted: 0, action_required: 0, approved: 0, suspended: 0 }
   return {
     operators: list.map((operator: any) => normalizeOperator(operator)),
     total: Number(payload?.total ?? list.length),
@@ -156,15 +181,37 @@ async function fetchOperators(params: { search: string; status: string; partnerT
     limit: Number(payload?.limit ?? PAGE_SIZE),
     totalPages: Number(payload?.totalPages ?? 1),
     partnerTypeCounts: (payload?.partnerTypeCounts as Record<string, number>) || {},
+    statusCounts: { ...emptyStatusCounts, ...(payload?.statusCounts || {}) },
   }
+}
+
+async function downloadOperatorsCsv(params: { search: string; accountStatus: string; partnerType: string }) {
+  const query = new URLSearchParams()
+  if (params.search.trim()) query.set("search", params.search.trim())
+  if (params.accountStatus !== "all") query.set("accountStatus", params.accountStatus)
+  if (params.partnerType !== "all") query.set("partnerType", params.partnerType)
+
+  const response = await fetch(`/api/admin/operator-auth/operators/export?${query.toString()}`, { cache: "no-store" })
+  if (!response.ok) throw new Error("Unable to export partners")
+  const blob = await response.blob()
+  const url = window.URL.createObjectURL(blob)
+  const link = document.createElement("a")
+  link.href = url
+  link.download = `partners-${new Date().toISOString().slice(0, 10)}.csv`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.URL.revokeObjectURL(url)
 }
 
 export default function OperatorsPage() {
   const [search, setSearch] = useState("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
-  const [statusFilter, setStatusFilter] = useState("all")
+  const [accountStatusFilter, setAccountStatusFilter] = useState<(typeof accountStatusOptions)[number]["value"]>("all")
   const [partnerFilter, setPartnerFilter] = useState("all")
   const [page, setPage] = useState(1)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState("")
 
   useEffect(() => {
     const partner = new URLSearchParams(window.location.search).get("partner")
@@ -185,11 +232,11 @@ export default function OperatorsPage() {
   }, [search])
 
   // Any filter change should reset back to page 1.
-  useEffect(() => setPage(1), [debouncedSearch, statusFilter, partnerFilter])
+  useEffect(() => setPage(1), [debouncedSearch, accountStatusFilter, partnerFilter])
 
   const { data, isLoading, isFetching, error, refetch } = useQuery<OperatorsQueryResult>({
-    queryKey: ["operators", debouncedSearch, statusFilter, partnerFilter, page],
-    queryFn: () => fetchOperators({ search: debouncedSearch, status: statusFilter, partnerType: partnerFilter, page }),
+    queryKey: ["operators", debouncedSearch, accountStatusFilter, partnerFilter, page],
+    queryFn: () => fetchOperators({ search: debouncedSearch, accountStatus: accountStatusFilter, partnerType: partnerFilter, page }),
     placeholderData: (previous) => previous,
   })
 
@@ -199,13 +246,19 @@ export default function OperatorsPage() {
     const total = Object.values(counts).reduce((sum, value) => sum + value, 0)
     return { all: total, ...counts } as Record<string, number>
   }, [data])
+  const statusCounts = data?.statusCounts
 
-  const summary = useMemo(() => {
-    const approved = operators.filter((operator) => /approved|verified/i.test(operator.verificationStatus || "")).length
-    const pending = operators.filter((operator) => /pending|review/i.test(operator.verificationStatus || "")).length
-    const active = operators.filter((operator) => operator.isActive).length
-    return { total: data?.total ?? 0, approved, pending, active }
-  }, [operators, data])
+  const handleExport = async () => {
+    setExporting(true)
+    setExportError("")
+    try {
+      await downloadOperatorsCsv({ search: debouncedSearch, accountStatus: accountStatusFilter, partnerType: partnerFilter })
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : "Unable to export partners")
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <main className="space-y-6 p-5 sm:p-8">
@@ -213,11 +266,15 @@ export default function OperatorsPage() {
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#07845f]">Operations</p>
           <h1 className="mt-2 font-brand text-3xl font-bold text-[#17201c]">Partner management</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#68716d]">Monitor partner quality, verification status, fulfillment, and partner health across all approved business types.</p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#68716d]">{data?.total ?? 0} partners across every status</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <button type="button" onClick={() => void refetch()} className="inline-flex items-center justify-center rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">
             Refresh
+          </button>
+          <button type="button" disabled={exporting} onClick={() => void handleExport()} className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0] disabled:opacity-60">
+            <Download className="size-4" />
+            {exporting ? "Exporting…" : "Export"}
           </button>
           <Link href="/dashboard/operators/drafts" className="inline-flex items-center justify-center rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">Partner drafts</Link>
           <Link href="/dashboard/operators/create" className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#056b4d]">
@@ -227,41 +284,29 @@ export default function OperatorsPage() {
         </div>
       </header>
 
+      {exportError && (
+        <div className="rounded-lg border border-[#f4d0ca] bg-[#fff0ee] px-4 py-3 text-sm font-semibold text-[#a43229]">{exportError}</div>
+      )}
 
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-[#dbe2de] bg-white p-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#78817d]">Total partners</span>
-            <BriefcaseBusiness className="size-4 text-[#07845f]" />
-          </div>
-          <p className="mt-4 text-3xl font-bold text-[#17201c]">{summary.total}</p>
-          <p className="mt-1 text-xs text-[#7b8580]">Partners on the platform</p>
-        </div>
-        <div className="rounded-xl border border-[#dbe2de] bg-white p-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#78817d]">Approved</span>
-            <ShieldCheck className="size-4 text-[#07845f]" />
-          </div>
-          <p className="mt-4 text-3xl font-bold text-[#17201c]">{summary.approved}</p>
-          <p className="mt-1 text-xs text-[#7b8580]">Verified and active</p>
-        </div>
-        <div className="rounded-xl border border-[#dbe2de] bg-white p-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#78817d]">Pending review</span>
-            <ShieldAlert className="size-4 text-[#b56a00]" />
-          </div>
-          <p className="mt-4 text-3xl font-bold text-[#17201c]">{summary.pending}</p>
-          <p className="mt-1 text-xs text-[#7b8580]">Needs compliance follow-up</p>
-        </div>
-        <div className="rounded-xl border border-[#dbe2de] bg-white p-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#78817d]">Active</span>
-            <Users className="size-4 text-[#0f74c1]" />
-          </div>
-          <p className="mt-4 text-3xl font-bold text-[#17201c]">{summary.active}</p>
-          <p className="mt-1 text-xs text-[#7b8580]">Accessible to the platform</p>
-        </div>
+      <div className="border-b border-[#d9dfdc]">
+        <nav className="flex flex-wrap gap-1 overflow-x-auto">
+          {accountStatusOptions.map((option) => {
+            const isActive = accountStatusFilter === option.value
+            const count = statusCounts?.[option.value as keyof StatusCounts] ?? 0
+            return (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setAccountStatusFilter(option.value)}
+                className={`relative flex items-center gap-2 whitespace-nowrap px-4 py-3 text-sm font-semibold transition ${isActive ? "text-[#0d7d5f]" : "text-[#68716d] hover:text-[#17201c]"}`}
+              >
+                <span className={`absolute inset-x-0 bottom-0 h-[3px] rounded-full bg-[#0d7d5f] ${isActive ? "opacity-100" : "opacity-0"}`} />
+                <span>{option.label}</span>
+                <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${isActive ? "bg-[#eaf9f3] text-[#0d7d5f]" : "bg-[#edf3f0] text-[#4f5d58]"}`}>{count}</span>
+              </button>
+            )
+          })}
+        </nav>
       </div>
 
       <div className="rounded-xl border border-[#dbe2de] bg-white p-4 shadow-sm">
@@ -290,26 +335,9 @@ export default function OperatorsPage() {
       </div>
       
       <section className="rounded-xl border border-[#dbe2de] bg-white p-4 shadow-sm sm:p-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="relative w-full max-w-xl">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7b8580]" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by company or email" className="h-11 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] pl-10 pr-3 text-sm text-[#17201c] outline-none ring-0 transition focus:border-[#0d7d5f]" />
-          </div>
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <AppSelect
-              value={statusFilter}
-              onValueChange={setStatusFilter}
-              icon={<Filter className="size-4" />}
-              className="w-56"
-              options={[
-                { value: "all", label: "All verification" },
-                { value: "approved", label: "Approved" },
-                { value: "pending", label: "Pending" },
-                { value: "under_review", label: "Under review" },
-                { value: "rejected", label: "Rejected" },
-              ]}
-            />
-          </div>
+        <div className="relative w-full max-w-xl">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7b8580]" />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search partners, CAC, licence no." className="h-11 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] pl-10 pr-3 text-sm text-[#17201c] outline-none ring-0 transition focus:border-[#0d7d5f]" />
         </div>
       </section>
 
@@ -321,58 +349,48 @@ export default function OperatorsPage() {
             <thead className="bg-[#f7f9f8] text-[10px] uppercase tracking-[0.12em] text-[#7b8580]">
               <tr>
                 <th className="px-5 py-3 font-bold">Partner</th>
-                <th className="px-5 py-3 font-bold">Partner type</th>
-                <th className="px-5 py-3 font-bold">Contact</th>
-                <th className="px-5 py-3 font-bold">Verification</th>
-                <th className="px-5 py-3 font-bold">{productColumnLabel(partnerFilter)}</th>
-                <th className="px-5 py-3 font-bold">Joined</th>
+                <th className="px-5 py-3 font-bold">Status</th>
+                <th className="px-5 py-3 font-bold" title="Section-by-section application progress — coming soon">Progress</th>
+                <th className="px-5 py-3 font-bold">Licence expires</th>
+                <th className="px-5 py-3 font-bold">Last activity</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#edf1ef]">
               {isLoading ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-14 text-center text-sm text-[#7b8580]">Loading partners…</td>
+                  <td colSpan={5} className="px-5 py-14 text-center text-sm text-[#7b8580]">Loading partners…</td>
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-14 text-center text-sm text-[#a43229]">{error instanceof Error ? error.message : "Unable to load operators"}</td>
+                  <td colSpan={5} className="px-5 py-14 text-center text-sm text-[#a43229]">{error instanceof Error ? error.message : "Unable to load operators"}</td>
                 </tr>
               ) : operators.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-14 text-center text-sm text-[#7b8580]">No partners match the current filters.</td>
+                  <td colSpan={5} className="px-5 py-14 text-center text-sm text-[#7b8580]">No partners match the current filters.</td>
                 </tr>
               ) : (
                 operators.map((operator) => {
                   const companyName = operator.companyName || "Partner"
                   const partnerLabel = (operator.partnerType || "tour-operator").replaceAll("-", " ")
-                  const product = getProductInfo(operator)
 
                   return (
                     <tr key={String(operator.id)} className="cursor-pointer transition-colors hover:bg-[#f7faf9]" onClick={() => window.location.assign(`/dashboard/operators/${operator.id}`)}>
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
-                          <span className="grid size-10 place-items-center rounded-full bg-[#eaf9f3] text-sm font-bold text-[#0d7d5f]">{companyName.slice(0, 1).toUpperCase()}</span>
+                          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#eaf9f3] text-sm font-bold text-[#0d7d5f]">{companyName.slice(0, 1).toUpperCase()}</span>
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-bold text-[#17201c]">{companyName}</span>
-                            <span className="mt-0.5 block text-xs text-[#72807b]">#{String(operator.id ?? "—")}</span>
+                            <span className="mt-0.5 flex items-center gap-1.5 text-xs text-[#72807b]">
+                              <span className="truncate">{operator.location || operator.email || `#${String(operator.id ?? "—")}`}</span>
+                              <span className="shrink-0 rounded-full border border-[#dfe7e3] bg-[#f7faf9] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#68716d]">{partnerLabel}</span>
+                            </span>
                           </span>
                         </div>
                       </td>
-                      <td className="px-5 py-4">
-                        <span className="rounded-full border border-[#dfe7e3] bg-[#f7faf9] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#68716d]">{partnerLabel}</span>
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="space-y-1 text-xs text-[#68716d]">
-                          <div className="flex items-center gap-2"><Mail className="size-3.5 text-[#6a7771]" /> <span className="truncate">{operator.email || "No email"}</span></div>
-                          <div className="flex items-center gap-2"><Phone className="size-3.5 text-[#6a7771]" /> <span>{operator.phone || "No phone"}</span></div>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4"><VerificationPill status={operator.closedAt ? "closed" : operator.verificationStatus || "pending"} /></td>
-                      <td className="px-5 py-4">
-                        <span className="text-sm font-bold text-[#17201c]">{product.value}</span>
-                        {partnerFilter === "all" && <span className="mt-0.5 block text-[10px] uppercase tracking-[0.08em] text-[#9aa39e]">{product.label}</span>}
-                      </td>
-                      <td className="px-5 py-4"><span className="text-sm text-[#68716d]">{formatDate(operator.createdAt)}</span></td>
+                      <td className="px-5 py-4"><VerificationPill status={operator.closedAt ? "closed" : !operator.isActive ? "suspended" : operator.verificationStatus || "pending"} /></td>
+                      <td className="px-5 py-4"><span className="text-sm text-[#9aa39e]">—</span></td>
+                      <td className="px-5 py-4"><span className="text-sm text-[#68716d]">{formatDate(operator.licenceExpiryDate || undefined)}</span></td>
+                      <td className="px-5 py-4"><span className="text-sm text-[#68716d]">{formatRelativeTime(operator.updatedAt || operator.createdAt)}</span></td>
                     </tr>
                   )
                 })

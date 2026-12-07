@@ -252,12 +252,30 @@ function statusTone(status?: string) {
   return "bg-[#fff0ee] text-[#b2382f] border border-[#f4d0ca]"
 }
 
+// Matches the partner-list taxonomy (Draft/Submitted/Action required/Approved/Suspended) so
+// the same operator reads the same status word on both the list and this detail page.
+function statusLabel(status?: string) {
+  switch ((status || "pending").toLowerCase()) {
+    case "pending":
+      return "Draft"
+    case "under_review":
+      return "Submitted"
+    case "rejected":
+      return "Action required"
+    case "closed":
+      return "Closed"
+    case "approved":
+      return "Approved"
+    default:
+      return status ? status.replaceAll("_", " ").replace(/\b\w/g, (char) => char.toUpperCase()) : "Draft"
+  }
+}
+
 function VerificationPill({ status }: { status?: string }) {
-  const value = status ? status.replaceAll("_", " ").replace(/\b\w/g, (char) => char.toUpperCase()) : "Pending"
   return (
     <span className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[11px] font-bold ${statusTone(status)}`}>
       {status && /approved|verified|active/i.test(status) ? <ShieldCheck className="size-3.5" /> : <ShieldAlert className="size-3.5" />}
-      {value}
+      {statusLabel(status)}
     </span>
   )
 }
