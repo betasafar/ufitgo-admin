@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { useAdminSession } from "@/components/auth/session-provider"
 import { DocumentPreview } from "@/components/ui/document-preview"
+import { SettlementAccountProtectionGuide } from "@/components/admin/settlement-account-protection-guide"
 
 type Document = { id: string; type: string; uploadedAt: string }
 type Snapshot = {
@@ -143,8 +144,9 @@ export function ReviewOnboardingEvidence({ operatorId }: { operatorId: string })
         <div className="rounded-xl border border-[#e5ebe8] bg-white p-4">
           <p className="text-sm text-[#49615b]">Application company name: <strong className="text-[#17201c]">{String(snapshot.draft.companyName || "—")}</strong></p>
           <label className="mt-3 block text-sm font-bold text-[#17201c]">
-            Registered legal name on CAC
+            <span className="flex items-center gap-1">Registered legal name on CAC <SettlementAccountProtectionGuide /></span>
             <input value={legalName} maxLength={200} onChange={(event) => { setLegalName(event.target.value); setReviewedName(false) }} className={inputClass} />
+            <span className="mt-1 block text-xs font-normal leading-5 text-[#68716d]">Type it from the certificate, not from the bank result. It becomes the business&apos;s permanent verified name; every future settlement account must be in it.</span>
           </label>
           <label className="mt-3 flex items-start gap-2 text-sm text-[#49615b]">
             <input type="checkbox" className="mt-0.5" checked={reviewedName} onChange={(event) => setReviewedName(event.target.checked)} />

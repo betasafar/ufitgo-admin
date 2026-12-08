@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, Check, Loader2, MoreHorizontal } from "lucide-react"
 import { useAdminSession } from "@/components/auth/session-provider"
 import { DocumentPreview } from "@/components/ui/document-preview"
+import { SettlementAccountProtectionGuide } from "@/components/admin/settlement-account-protection-guide"
 
 const SECTION_KEYS = ["company_information", "licence", "director_contacts", "documents", "bank_account"] as const
 type SectionKey = (typeof SECTION_KEYS)[number]
@@ -242,11 +243,12 @@ function ApproveApplicationModal({
   onSuccess: () => void
 }) {
   const [note, setNote] = useState("")
+  const [legalName, setLegalName] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
 
   const cacDoc = snapshot.documents.find((document) => document.type === "cac")
-  const canApprove = Boolean(cacDoc && snapshot.candidate)
+  const canApprove = Boolean(cacDoc && snapshot.candidate && legalName.trim().length >= 2)
 
   const submit = async () => {
     if (!cacDoc || !snapshot.candidate) {
@@ -264,7 +266,7 @@ function ApproveApplicationModal({
           evidenceRevision: snapshot.evidenceRevision,
           cacEvidenceId: cacDoc.id,
           candidateId: snapshot.candidate.id,
-          legalBusinessName: snapshot.candidate.accountName,
+          legalBusinessName: legalName.trim(),
           reason: note.trim() || "Approved after all 5 sections passed review.",
         }),
       })
@@ -291,6 +293,21 @@ function ApproveApplicationModal({
         </ul>
 
         <label className="mt-4 block text-sm font-bold text-[#17201c]">
+          <span className="flex items-center gap-1">Legal business name on the CAC certificate <SettlementAccountProtectionGuide /></span>
+          <input
+            value={legalName}
+            onChange={(event) => setLegalName(event.target.value)}
+            placeholder="Type it exactly as written on the certificate"
+            className="mt-2 block w-full rounded-lg border border-[#cbd5d0] bg-white px-3 py-2 text-sm font-normal outline-none focus:border-[#0d7d5f]"
+          />
+          <span className="mt-1 block text-xs font-normal leading-5 text-[#68716d]">
+            Read it from the CAC certificate, don&apos;t copy the bank&apos;s name. The bank says this account belongs to
+            <strong> {snapshot.candidate?.accountName || "(no account)"}</strong>; approval only works if both match. This name becomes
+            the business&apos;s permanent verified name: every future settlement account must be in it.
+          </span>
+        </label>
+
+        <label className="mt-4 block text-sm font-bold text-[#17201c]">
           Note (optional)
           <textarea
             value={note}
@@ -303,7 +320,7 @@ function ApproveApplicationModal({
 
         {!canApprove && (
           <p className="mt-3 rounded-lg border border-[#f1e0a9] bg-[#fff6dc] px-3 py-2 text-xs font-semibold text-[#8a6500]">
-            A reviewed CAC certificate and a pending settlement account are required before this can be approved.
+            A reviewed CAC certificate, a pending settlement account and the legal business name from the CAC are required before this can be approved.
           </p>
         )}
         {error && <p className="mt-3 text-sm font-semibold text-[#a43229]">{error}</p>}
