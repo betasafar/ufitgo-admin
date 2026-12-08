@@ -87,6 +87,7 @@ export const ADMIN_NAVIGATION: AdminNavigationGroup[] = [
       { label: "Commissions", href: "/dashboard/commissions", icon: Banknote, permissions: ["commissions.manage"], available: true },
       { label: "Operator payout routing", href: "/dashboard/settlement-policy", icon: Landmark, permissions: ["settlements.manage"], available: true },
       { label: "Manual payout queue", href: "/dashboard/payout-queue", icon: ListChecks, permissions: ["settlements.manage"], available: true },
+      { label: "Cancellations", href: "/dashboard/cancellations", icon: Archive, permissions: ["settlements.manage"], available: true },
     ],
   },
   {
@@ -111,6 +112,7 @@ export const ADMIN_NAVIGATION: AdminNavigationGroup[] = [
     mode: "any",
     items: [
       { label: "Licences", href: "/dashboard/compliance/licences", icon: CalendarClock, permissions: ["compliance.manage"], available: true },
+      { label: "Cancellation policy", href: "/dashboard/cancellation-policy", icon: BookOpenCheck, permissions: ["compliance.manage"], available: true },
       { label: "Verifications", href: "/dashboard/verifications", icon: ShieldCheck, permissions: ["kyc.manage"], available: true },
       { label: "Audit logs", href: "/dashboard/audit-logs", icon: Activity, permissions: ["kyc.manage"], available: true },
     ],
