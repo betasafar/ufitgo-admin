@@ -1,4 +1,5 @@
 import { HeldOperatorWithdrawals } from "@/components/admin/held-operator-withdrawals"
+import { PaystackFeesPanel } from "@/components/admin/paystack-fees-panel"
 import { SettlementAccountProtectionGuide } from "@/components/admin/settlement-account-protection-guide"
 import { SettlementPolicyPanel } from "@/components/admin/settlement-policy-panel"
 import { WithdrawalSettingsPanel } from "@/components/admin/withdrawal-settings-panel"
@@ -21,6 +22,7 @@ export default async function SettlementPolicyPage() {
       <SettlementPolicyPanel />
       <WithdrawalSettingsPanel />
       <HeldOperatorWithdrawals />
+      <PaystackFeesPanel />
     </main>
   )
 }
