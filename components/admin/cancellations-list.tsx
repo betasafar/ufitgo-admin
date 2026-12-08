@@ -19,8 +19,9 @@ type Cancellation = {
   operatorId: number
   cancelledBy: string
   cancelledAt: string
-  departureDate: string
-  daysBeforeDeparture: number
+  departureDate: string | null
+  daysBeforeDeparture: number | null
+  departureDateUnknown: boolean
   tableKey: "hajj" | "umrah" | "standard"
   refundPercent: number
   policyVersion: number
@@ -101,11 +102,14 @@ export function CancellationsList() {
               <div>
                 <p className="font-bold text-[#17201c]">{row.bookingRef || `Booking ${row.bookingId}`} · {row.packageName || "Package"}</p>
                 <p className="mt-1 text-sm text-[#49615b]">
-                  Operator {row.operatorId} · cancelled by {row.cancelledBy} on {date(row.cancelledAt)} · departs {date(row.departureDate)}
+                  Operator {row.operatorId} · cancelled by {row.cancelledBy} on {date(row.cancelledAt)} ·{" "}
+                  {row.departureDateUnknown ? "departure date not yet confirmed" : `departs ${date(row.departureDate as string)}`}
                 </p>
               </div>
               <span className="rounded-full bg-[#fff6dc] px-3 py-1 text-sm font-bold text-[#8a6500]">
-                {TABLE_LABELS[row.tableKey]} · {row.daysBeforeDeparture} days · {row.refundPercent === 0 ? "No refund" : `${row.refundPercent}% refund`}
+                {TABLE_LABELS[row.tableKey]}
+                {row.departureDateUnknown ? " · date unconfirmed" : ` · ${row.daysBeforeDeparture} days`}
+                {" · "}{row.refundPercent === 0 ? "No refund" : `${row.refundPercent}% refund`}
               </span>
             </div>
             <div className="mt-3 text-sm">
