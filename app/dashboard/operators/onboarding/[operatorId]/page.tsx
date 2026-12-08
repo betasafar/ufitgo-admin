@@ -31,35 +31,6 @@ const SECTION_DRAFT_FIELDS: Record<SectionKey, string[]> = {
   bank_account: [],
 }
 
-// Per-section verification prompts. These are a reviewer aid only (local checkboxes, not
-// persisted) - the only thing actually saved is the Approve/Flag decision on the right.
-const SECTION_CHECKLIST: Record<SectionKey, string[]> = {
-  company_information: [
-    "Company name matches the legal name on the CAC certificate",
-    "Registration number matches the uploaded certificate",
-    "Office address is plausible for this business type",
-  ],
-  licence: [
-    "Licence number found on the NAHCON register",
-    "Expiry date matches the document",
-    "Services match the document",
-  ],
-  director_contacts: [
-    "Director name and phone are consistent with the application",
-    "Phone number is not already associated with another partner",
-    "Contact person details are complete",
-  ],
-  documents: [
-    "CAC certificate is legible and not expired",
-    "Business name on the certificate matches the application",
-  ],
-  bank_account: [
-    "Resolved account name matches the registered legal business name",
-    "Bank code and account number are valid",
-    "Account is not already in use by another partner",
-  ],
-}
-
 const REJECT_REASONS = [
   "Licence could not be verified",
   "Documents are not legible or appear altered",
@@ -87,6 +58,8 @@ type Section = {
   reviewedBy: string | null
   reviewedAt: string | null
   version: number
+  checklist: Array<{ key: string; label: string; checkedBy: string | null; checkedAt: string | null }>
+  checklistComplete: boolean
 }
 
 type SectionsResponse = { applicationStatus: string; sections: Section[]; summary: { total: number; approved: number; needsChanges: number; allApproved: boolean } }
@@ -424,7 +397,7 @@ export default function ReviewOnboardingApplicationPage() {
   const { admin } = useAdminSession()
 
   const [selected, setSelected] = useState<SectionKey>("company_information")
-  const [checklist, setChecklist] = useState<Record<string, boolean>>({})
+  const [tickingItem, setTickingItem] = useState<string | null>(null)
 
   // Per-section inline actions: at most one section can be "flagging" or "note editing" at a
   // time, tracked by key rather than a boolean so switching sections resets the other's state.
@@ -461,9 +434,9 @@ export default function ReviewOnboardingApplicationPage() {
   })
 
   const currentSection = sectionsQuery.data?.sections.find((section) => section.sectionKey === selected)
+  const itemsLeft = (currentSection?.checklist || []).filter((item) => !item.checkedAt).length
 
   useEffect(() => {
-    setChecklist({})
     setFlaggingKey(null)
     setNoteEditingKey(null)
     setSectionError("")
@@ -487,6 +460,25 @@ export default function ReviewOnboardingApplicationPage() {
       setSectionError(err instanceof Error ? err.message : "Unable to approve this section")
     } finally {
       setSectionBusyKey(null)
+    }
+  }
+
+  const toggleChecklistItem = async (key: SectionKey, item: string, checked: boolean) => {
+    setTickingItem(item)
+    setSectionError("")
+    try {
+      const response = await fetch(`/api/admin/operator-onboarding/${operatorId}/sections/${key}/checklist`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ item, checked }),
+      })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(payload?.message || "Unable to save this check")
+      await sectionsQuery.refetch()
+    } catch (err) {
+      setSectionError(err instanceof Error ? err.message : "Unable to save this check")
+    } finally {
+      setTickingItem(null)
     }
   }
 
@@ -682,17 +674,29 @@ export default function ReviewOnboardingApplicationPage() {
 
           <div className="rounded-2xl border border-[#dbe2de] bg-white p-5">
             <h3 className="font-brand text-lg font-bold text-[#17201c]">Verification</h3>
-            <p className="mt-1 text-xs text-[#68716d]">A checklist to guide your review. Only the decision on the right is saved.</p>
+            <p className="mt-1 text-xs text-[#68716d]">
+              {currentSection?.status === "approved"
+                ? "Every item was checked before this section was approved."
+                : "Tick every item before you can approve this section. Each tick is saved with your name and the time."}
+            </p>
             <div className="mt-4 space-y-2.5">
-              {SECTION_CHECKLIST[selected].map((prompt, index) => (
-                <label key={index} className="flex items-start gap-2.5 text-sm text-[#36443f]">
+              {(currentSection?.checklist || []).map((item) => (
+                <label key={item.key} className="flex items-start gap-2.5 text-sm text-[#36443f]">
                   <input
                     type="checkbox"
                     className="mt-0.5"
-                    checked={Boolean(checklist[prompt])}
-                    onChange={(event) => setChecklist((current) => ({ ...current, [prompt]: event.target.checked }))}
+                    checked={Boolean(item.checkedAt)}
+                    disabled={tickingItem !== null || currentSection?.status === "approved"}
+                    onChange={(event) => void toggleChecklistItem(selected, item.key, event.target.checked)}
                   />
-                  {prompt}
+                  <span>
+                    {item.label}
+                    {item.checkedAt && (
+                      <span className="block text-[11px] text-[#9aa39e]">
+                        Checked by {item.checkedBy} · {formatReviewedAt(item.checkedAt)}
+                      </span>
+                    )}
+                  </span>
                 </label>
               ))}
             </div>
@@ -794,23 +798,31 @@ export default function ReviewOnboardingApplicationPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={sectionBusyKey === selected}
-                onClick={() => void approveSection(selected)}
-                className="rounded-lg border border-[#0d7d5f] bg-[#eaf9f3] px-3 py-2 text-sm font-bold text-[#0d7d5f] hover:bg-[#d7f3e6] disabled:opacity-60"
-              >
-                {sectionBusyKey === selected ? "Saving…" : "Approve section"}
-              </button>
-              <button
-                type="button"
-                disabled={sectionBusyKey === selected}
-                onClick={() => openFlag(selected)}
-                className="rounded-lg border border-[#d9dfdc] bg-white px-3 py-2 text-sm font-bold text-[#44544e] hover:bg-[#f7f9f8] disabled:opacity-60"
-              >
-                Flag section
-              </button>
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={sectionBusyKey === selected || !currentSection?.checklistComplete}
+                  title={currentSection?.checklistComplete ? undefined : "Tick every verification item first"}
+                  onClick={() => void approveSection(selected)}
+                  className="rounded-lg border border-[#0d7d5f] bg-[#eaf9f3] px-3 py-2 text-sm font-bold text-[#0d7d5f] hover:bg-[#d7f3e6] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {sectionBusyKey === selected ? "Saving…" : "Approve section"}
+                </button>
+                <button
+                  type="button"
+                  disabled={sectionBusyKey === selected}
+                  onClick={() => openFlag(selected)}
+                  className="rounded-lg border border-[#d9dfdc] bg-white px-3 py-2 text-sm font-bold text-[#44544e] hover:bg-[#f7f9f8] disabled:opacity-60"
+                >
+                  Flag section
+                </button>
+              </div>
+              {itemsLeft > 0 && (
+                <p className="text-xs text-[#8a6500]">
+                  {`${itemsLeft} verification ${itemsLeft === 1 ? "item" : "items"} left before you can approve.`}
+                </p>
+              )}
             </div>
           )}
 

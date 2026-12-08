@@ -39,7 +39,6 @@ import { OperatorReviewsAdminPanel } from "@/components/calls/operator-reviews-a
 import { OperatorDocumentContacts } from "@/components/operators/operator-document-contacts"
 import { OperatorLifecycleActions } from "@/components/operators/operator-lifecycle-actions"
 import { DocumentPreview } from "@/components/ui/document-preview"
-import { ReviewOnboardingEvidence } from "../_components/review-onboarding-evidence"
 
 type PackageRecord = {
   id?: string | number
@@ -1508,7 +1507,18 @@ export default function OperatorDetailPage() {
             </div>
           </div>
 
-          {operator.verificationStatus === "under_review" && operator.id && <ReviewOnboardingEvidence operatorId={String(operator.id)} />}
+          {operator.verificationStatus === "under_review" && operator.id && (
+            <section className="rounded-2xl border border-[#07845f]/30 bg-[#f6fbf9] p-6">
+              <span className="inline-flex rounded-full bg-[#fff6dc] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#8a6500]">Action required</span>
+              <h4 className="mt-2 font-brand text-xl font-bold text-[#17201c]">Owner onboarding review</h4>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-[#68716d]">
+                Review each of the five sections and tick every verification item. The application can only be approved once all five are approved.
+              </p>
+              <Link href={`/dashboard/operators/onboarding/${operator.id}`} className="mt-4 inline-flex rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#056b4d]">
+                Open review
+              </Link>
+            </section>
+          )}
 
           <div className="mt-8 rounded-2xl border border-[#edf1ef] bg-[#fafcfa] p-5">
             <div className="flex items-center justify-between gap-3">
