@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Info, ShieldCheck, X } from "lucide-react"
 
 const STEPS: { title: string; body: string }[] = [
@@ -48,6 +48,12 @@ const RED_FLAGS = [
 /** Staff guide for the settlement account protection rules. */
 export function SettlementAccountProtectionGuide({ label }: { label?: string }) {
   const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false) }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [open])
   return (
     <>
       <button
@@ -70,7 +76,7 @@ export function SettlementAccountProtectionGuide({ label }: { label?: string }) 
                 </h2>
                 <p className="mt-1 text-sm text-[#68716d]">How UfitGo makes sure an operator&apos;s money only ever goes to that business&apos;s own bank account.</p>
               </div>
-              <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="text-[#68716d]"><X className="size-5" /></button>
+              <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="-m-2 shrink-0 rounded-full p-2 text-[#68716d] hover:bg-[#eef3f1] hover:text-[#0d7d5f]"><X className="size-5" /></button>
             </div>
 
             <ol className="mt-5 space-y-3">

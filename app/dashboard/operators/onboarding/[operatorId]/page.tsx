@@ -265,9 +265,13 @@ function ApproveApplicationModal({
           <li className="flex items-center gap-2"><Check className="size-4 shrink-0 text-[#0c6b50]" /> The partner gets a push and an email</li>
         </ul>
 
-        <label className="mt-4 block text-sm font-bold text-[#17201c]">
-          <span className="flex items-center gap-1">Legal business name on the CAC certificate <SettlementAccountProtectionGuide /></span>
+        <div className="mt-4 text-sm font-bold text-[#17201c]">
+          <div className="flex items-center gap-1">
+            <label htmlFor="approve-legal-name">Legal business name on the CAC certificate</label>
+            <SettlementAccountProtectionGuide />
+          </div>
           <input
+            id="approve-legal-name"
             value={legalName}
             onChange={(event) => setLegalName(event.target.value)}
             placeholder="Type it exactly as written on the certificate"
@@ -278,7 +282,7 @@ function ApproveApplicationModal({
             <strong> {snapshot.candidate?.accountName || "(no account)"}</strong>; approval only works if both match. This name becomes
             the business&apos;s permanent verified name: every future settlement account must be in it.
           </span>
-        </label>
+        </div>
 
         <label className="mt-4 block text-sm font-bold text-[#17201c]">
           Note (optional)
