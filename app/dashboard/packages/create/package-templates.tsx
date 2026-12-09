@@ -1,19 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CheckboxRow } from "./wizard/shared";
+import { DOCUMENT_CHECKLIST, HAJJ_ITINERARY_STAGES, INCLUSION_PRESETS, ROOM_SHARING_OPTIONS, UMRAH_ITINERARY_STAGES } from "./wizard/wizard-content";
+import { emptyTemplates, fetchSavedTemplates, saveTemplates, type Template, type Templates } from "./package-template-data";
 
-type Template = { description: string; itinerary: string; registrationFeeBasis?: "per_booking" | "per_traveller"; installmentSplit?: 30 | 50 | 60 | 70; agePricingRule?: { adultAge: number; infantAge: number; childDiscountPercent: number | null; infantDiscountPercent: number | null } | null };
-type Templates = { standard: Template; premium: Template };
-const emptyTemplates: Templates = {
-  standard: { description: "This Standard package is offered by the operator. Review the departure dates, accommodation, child and infant policy, inclusions and terms before booking. Expected details are not yet confirmed.", itinerary: "The itinerary is to be confirmed by the operator." },
-  premium: { description: "This Premium package is offered by the operator. Review the departure dates, accommodation, child and infant policy, inclusions and terms before booking. Expected details are not yet confirmed.", itinerary: "The itinerary is to be confirmed by the operator." },
-};
-
-export function PackageTemplates({ onApply }: {
-  onApply: (template: Template, level: "standard" | "premium") => void;
-}) {
+// Admin-facing editor for the reusable Standard/Premium package templates. This is a
+// configuration screen, not part of the package wizard itself — applying a template to a
+// package happens from the wizard's Template step (see wizard/step-template.tsx).
+export function PackageTemplatesEditor() {
   const [templates, setTemplates] = useState<Templates>(emptyTemplates);
-  const [saved, setSaved] = useState<Templates>(emptyTemplates);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -21,27 +17,10 @@ export function PackageTemplates({ onApply }: {
 
   useEffect(() => {
     let active = true;
-    async function load() {
-      try {
-        const response = await fetch("/api/admin/platform-settings", { cache: "no-store" });
-        if (!response.ok) throw new Error("Unable to load templates.");
-        const payload = await response.json();
-        const list = Array.isArray(payload?.data) ? payload.data : payload;
-        if (!Array.isArray(list)) throw new Error("Invalid settings response.");
-        const value = list.find((setting) => setting.key === "PACKAGE_TEMPLATES_V1")?.value ?? emptyTemplates;
-        if (!value?.standard || !value?.premium ||
-          typeof value.standard.description !== "string" || typeof value.standard.itinerary !== "string" ||
-          typeof value.premium.description !== "string" || typeof value.premium.itinerary !== "string") {
-          throw new Error("Invalid template configuration.");
-        }
-        if (active) { setTemplates(value); setSaved(value); setLoaded(true); }
-      } catch (error) {
-        if (active) setMessage(error instanceof Error ? error.message : "Unable to load templates.");
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    void load();
+    fetchSavedTemplates()
+      .then((value) => { if (active) { setTemplates(value); setLoaded(true); } })
+      .catch((error) => { if (active) setMessage(error instanceof Error ? error.message : "Unable to load templates."); })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
 
@@ -49,13 +28,7 @@ export function PackageTemplates({ onApply }: {
     setSaving(true);
     setMessage("");
     try {
-      const response = await fetch("/api/admin/platform-settings/PACKAGE_TEMPLATES_V1", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ value: templates, description: "Reusable package description and itinerary templates" }),
-      });
-      if (!response.ok) throw new Error("Unable to save templates.");
-      setSaved(templates);
+      await saveTemplates(templates);
       setMessage("Templates saved.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to save templates.");
@@ -64,29 +37,133 @@ export function PackageTemplates({ onApply }: {
     }
   }
 
+  const updateText = (level: "standard" | "premium", field: keyof Template, value: string) =>
+    setTemplates((current) => ({ ...current, [level]: { ...current[level], [field]: value } }));
+
+  const toggleStage = (level: "standard" | "premium", type: "hajj" | "umrah", id: string) =>
+    setTemplates((current) => {
+      const list = current[level].itineraryStageIds[type];
+      const next = list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
+      return { ...current, [level]: { ...current[level], itineraryStageIds: { ...current[level].itineraryStageIds, [type]: next } } };
+    });
+
+  const toggleListField = (level: "standard" | "premium", field: "inclusionIds" | "documentIds" | "roomSharingIds", id: string) =>
+    setTemplates((current) => {
+      const list = current[level][field];
+      const next = list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
+      return { ...current, [level]: { ...current[level], [field]: next } };
+    });
+
+  const updateSuggestion = (level: "standard" | "premium", index: number, patch: Partial<{ city: string; expectedStandard: string }>) =>
+    setTemplates((current) => ({
+      ...current,
+      [level]: { ...current[level], accommodationSuggestions: current[level].accommodationSuggestions.map((item, i) => (i === index ? { ...item, ...patch } : item)) },
+    }));
+  const addSuggestion = (level: "standard" | "premium") =>
+    setTemplates((current) => ({ ...current, [level]: { ...current[level], accommodationSuggestions: [...current[level].accommodationSuggestions, { city: "", expectedStandard: "" }] } }));
+  const removeSuggestion = (level: "standard" | "premium", index: number) =>
+    setTemplates((current) => ({ ...current, [level]: { ...current[level], accommodationSuggestions: current[level].accommodationSuggestions.filter((_, i) => i !== index) } }));
+
+  const inputCls = "mt-1.5 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 py-2 font-normal";
+
+  if (loading) return <p className="text-sm text-[#68716d]">Loading templates…</p>;
+
   return (
     <section className="rounded-2xl border border-[#dbe2de] bg-white p-6 shadow-sm">
       <h2 className="font-brand text-lg font-bold text-[#17201c]">Package templates</h2>
-      <p className="mt-1 text-sm text-[#68716d]">Maintain reusable wording for Standard and Premium. Do not include unconfirmed trip-specific facts. Applying a template requires review and does not publish a package.</p>
+      <p className="mt-1 text-sm text-[#68716d]">Maintain reusable wording and checklists for Standard and Premium. Admins pick one of these from the Template step when creating a package, prefilling every wizard step.</p>
       <p className="mt-1 text-sm text-[#68716d]">Enter tentative departure ranges and expected hotel standards in the package fields, not as confirmed facts. {process.env.NEXT_PUBLIC_ENABLE_AGE_PRICING === "true" ? "Age discounts require a confirmed departure and passport verification." : "Child-specific checkout discounts are not enabled; do not promise a discount in template wording."}</p>
       <p className="mt-1 text-sm text-[#68716d]">Payment defaults are optional and never set a price or registration fee amount. Choose &quot;Leave unchanged&quot; to keep the current setting.</p>
       {message && <p role="status" className="mt-3 text-sm text-[#52605a]">{message}</p>}
       {loaded && (["standard", "premium"] as const).map((level) => (
-        <div key={level} className="mt-5 space-y-3 rounded-xl border border-[#dbe2de] p-4">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="font-bold capitalize">{level}</h3>
-            <button type="button" className="rounded-lg border px-3 py-2 text-sm" disabled={!saved[level].description && !saved[level].itinerary} onClick={() => onApply(saved[level], level)}>
-              Apply saved template
-            </button>
+        <div key={level} className="mt-5 space-y-4 rounded-xl border border-[#dbe2de] p-4">
+          <h3 className="font-bold capitalize">{level}</h3>
+
+          <label className="block text-sm font-semibold text-[#52605a]">
+            Description
+            <textarea value={templates[level].description} maxLength={5000} rows={3} onChange={(event) => updateText(level, "description", event.target.value)} className={inputCls} />
+          </label>
+
+          <div>
+            <p className="text-sm font-semibold text-[#52605a]">Hajj itinerary stages</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {HAJJ_ITINERARY_STAGES.map((stage) => (
+                <CheckboxRow key={stage.id} label={stage.label} checked={templates[level].itineraryStageIds.hajj.includes(stage.id)} onChange={() => toggleStage(level, "hajj", stage.id)} />
+              ))}
+            </div>
           </div>
-          {(["description", "itinerary"] as const).map((field) => (
-            <label key={field} className="block text-sm font-semibold capitalize text-[#52605a]">
-              {field}
-              <textarea value={templates[level][field]} maxLength={5000} rows={3}
-                onChange={(event) => setTemplates((current) => ({ ...current, [level]: { ...current[level], [field]: event.target.value } }))}
-                className="mt-1.5 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 py-2 font-normal" />
-            </label>
-          ))}
+          <div>
+            <p className="text-sm font-semibold text-[#52605a]">Umrah itinerary stages</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {UMRAH_ITINERARY_STAGES.map((stage) => (
+                <CheckboxRow key={stage.id} label={stage.label} checked={templates[level].itineraryStageIds.umrah.includes(stage.id)} onChange={() => toggleStage(level, "umrah", stage.id)} />
+              ))}
+            </div>
+          </div>
+          <label className="block text-sm font-semibold text-[#52605a]">
+            Additional itinerary notes (also used as the itinerary text for Tour packages)
+            <textarea value={templates[level].itineraryNote} rows={2} onChange={(event) => updateText(level, "itineraryNote", event.target.value)} className={inputCls} />
+          </label>
+
+          <div>
+            <p className="text-sm font-semibold text-[#52605a]">Inclusions</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {INCLUSION_PRESETS.map((item) => (
+                <CheckboxRow key={item.id} label={item.label} checked={templates[level].inclusionIds.includes(item.id)} onChange={() => toggleListField(level, "inclusionIds", item.id)} />
+              ))}
+            </div>
+            <textarea value={templates[level].inclusionsNote} rows={2} placeholder="Other inclusions (optional)" onChange={(event) => updateText(level, "inclusionsNote", event.target.value)} className={`${inputCls} mt-2`} />
+          </div>
+
+          <div>
+            <p className="text-sm font-semibold text-[#52605a]">Required documents</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {DOCUMENT_CHECKLIST.map((item) => (
+                <CheckboxRow key={item.id} label={item.label} checked={templates[level].documentIds.includes(item.id)} onChange={() => toggleListField(level, "documentIds", item.id)} />
+              ))}
+            </div>
+            <textarea value={templates[level].documentsNote} rows={2} placeholder="Other document notes (optional)" onChange={(event) => updateText(level, "documentsNote", event.target.value)} className={`${inputCls} mt-2`} />
+          </div>
+
+          <div>
+            <p className="text-sm font-semibold text-[#52605a]">Suggested hotel standard</p>
+            <p className="mt-1 text-xs text-[#68716d]">Prefills unconfirmed hotel rows for each city when the template is applied.</p>
+            <div className="mt-2 space-y-2">
+              {templates[level].accommodationSuggestions.map((item, index) => (
+                <div key={index} className="flex flex-wrap items-center gap-2">
+                  <input aria-label="City" placeholder="City" value={item.city} onChange={(event) => updateSuggestion(level, index, { city: event.target.value })} className="w-32 rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 py-2 text-sm" />
+                  <input aria-label="Expected standard" placeholder="Expected standard" value={item.expectedStandard} onChange={(event) => updateSuggestion(level, index, { expectedStandard: event.target.value })} className="flex-1 rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 py-2 text-sm" />
+                  <button type="button" className="text-sm text-red-600" onClick={() => removeSuggestion(level, index)}>Remove</button>
+                </div>
+              ))}
+              <button type="button" onClick={() => addSuggestion(level)} className="rounded-lg border px-3 py-2 text-sm">Add city</button>
+            </div>
+            <p className="mt-3 text-sm font-semibold text-[#52605a]">Room sharing offered</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+              {ROOM_SHARING_OPTIONS.map((option) => (
+                <CheckboxRow key={option.id} label={option.label} checked={templates[level].roomSharingIds.includes(option.id)} onChange={() => toggleListField(level, "roomSharingIds", option.id)} />
+              ))}
+            </div>
+            <textarea value={templates[level].accommodationNote} rows={2} placeholder="Other accommodation notes (optional)" onChange={(event) => updateText(level, "accommodationNote", event.target.value)} className={`${inputCls} mt-2`} />
+          </div>
+
+          <label className="block text-sm font-semibold text-[#52605a]">
+            Service details (flight, transport, guide)
+            <textarea value={templates[level].servicesNote} rows={2} onChange={(event) => updateText(level, "servicesNote", event.target.value)} className={inputCls} />
+          </label>
+          <label className="block text-sm font-semibold text-[#52605a]">
+            Price basis and mandatory fees
+            <textarea value={templates[level].priceBasis} rows={2} onChange={(event) => updateText(level, "priceBasis", event.target.value)} className={inputCls} />
+          </label>
+          <label className="block text-sm font-semibold text-[#52605a]">
+            Exclusions
+            <textarea value={templates[level].exclusions} rows={2} onChange={(event) => updateText(level, "exclusions", event.target.value)} className={inputCls} />
+          </label>
+          <label className="block text-sm font-semibold text-[#52605a]">
+            Child and infant policy
+            <textarea value={templates[level].childPolicy} rows={2} onChange={(event) => updateText(level, "childPolicy", event.target.value)} className={inputCls} />
+          </label>
+
           <label className="block text-sm font-semibold text-[#52605a]">Registration fee basis
             <select value={templates[level].registrationFeeBasis ?? ""} onChange={(event) => {
               const value = event.target.value;
@@ -96,7 +173,7 @@ export function PackageTemplates({ onApply }: {
                 else delete template.registrationFeeBasis;
                 return { ...current, [level]: template };
               });
-            }} className="mt-1.5 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 py-2 font-normal">
+            }} className={inputCls}>
               <option value="">Leave unchanged</option><option value="per_traveller">Per traveller</option><option value="per_booking">Once per booking</option>
             </select>
           </label>
@@ -109,7 +186,7 @@ export function PackageTemplates({ onApply }: {
                 else delete template.installmentSplit;
                 return { ...current, [level]: template };
               });
-            }} className="mt-1.5 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 py-2 font-normal">
+            }} className={inputCls}>
               <option value="">Leave unchanged</option><option value="30">30 / 70</option><option value="50">50 / 50</option><option value="60">60 / 40</option><option value="70">70 / 30</option>
             </select>
           </label>
@@ -121,7 +198,7 @@ export function PackageTemplates({ onApply }: {
                   if (event.target.value === "unchanged") delete template.agePricingRule;
                   else template.agePricingRule = event.target.value === "off" ? null : { adultAge: 12, infantAge: 2, childDiscountPercent: 0, infantDiscountPercent: null };
                   return { ...current, [level]: template };
-                })} className="mt-1.5 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 py-2 font-normal">
+                })} className={inputCls}>
                 <option value="unchanged">Leave unchanged</option><option value="off">Discounts off</option><option value="on">Configure discount</option>
               </select>
             </label>
