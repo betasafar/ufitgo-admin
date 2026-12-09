@@ -16,7 +16,7 @@ export default function PackageTemplatesPage() {
           <FileText className="size-7 text-[#0d7d5f]" /> Package templates
         </h1>
         <p className="mt-2 text-sm text-[#68716d]">
-          Configure the Standard and Premium templates admins can apply from the Template step when creating a package.
+          Configure the Silver, Gold and Platinum templates admins can apply from the Template step when creating a package.
         </p>
       </header>
       <PackageTemplatesEditor />

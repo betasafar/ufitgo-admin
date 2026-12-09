@@ -20,7 +20,7 @@ function summarize(template: Template) {
 function TemplateCard({
   level, title, description, template, selected, onUse,
 }: {
-  level: "standard" | "premium";
+  level: "standard" | "premium" | "luxury";
   title: string;
   description: string;
   template: Template;
@@ -61,9 +61,9 @@ function TemplateCard({
 export function StepTemplate({ state, onContinue }: { state: PackageFormState; onContinue: (step: WizardStepId) => void }) {
   const { applyTemplate, form, selectedInclusionIds, selectedDocumentIds, accommodationDetails } = state;
   const { templates, loading } = useSavedTemplates();
-  const [applied, setApplied] = useState<"standard" | "premium" | null>(null);
+  const [applied, setApplied] = useState<"standard" | "premium" | "luxury" | null>(null);
 
-  const useTemplate = (level: "standard" | "premium") => {
+  const useTemplate = (level: "standard" | "premium" | "luxury") => {
     const hasExistingContent = Boolean(
       form.description.trim() || form.itinerary.trim() || selectedInclusionIds.length || selectedDocumentIds.length || accommodationDetails.length,
     );
@@ -76,14 +76,14 @@ export function StepTemplate({ state, onContinue }: { state: PackageFormState; o
   };
 
   return (
-    <SectionCard title="Start from a template" description="Pick Standard or Premium to prefill the description, itinerary, inclusions, documents and accommodation suggestions through every step. You can edit anything afterwards.">
+    <SectionCard title="Start from a template" description="Pick Silver, Gold or Platinum to prefill the description, itinerary, inclusions, documents and accommodation suggestions through every step. You can edit anything afterwards.">
       {loading ? (
         <p className="text-sm text-[#68716d]">Loading templates…</p>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
           <TemplateCard
             level="standard"
-            title="Standard"
+            title="Silver"
             description="Comfortable, budget-conscious accommodation and service."
             template={templates.standard}
             selected={applied === "standard"}
@@ -91,11 +91,19 @@ export function StepTemplate({ state, onContinue }: { state: PackageFormState; o
           />
           <TemplateCard
             level="premium"
-            title="Premium"
+            title="Gold"
             description="Higher standard hotels, closer proximity and added services."
             template={templates.premium}
             selected={applied === "premium"}
             onUse={() => useTemplate("premium")}
+          />
+          <TemplateCard
+            level="luxury"
+            title="Platinum"
+            description="Top-tier hotels within walking distance and a dedicated guide."
+            template={templates.luxury}
+            selected={applied === "luxury"}
+            onUse={() => useTemplate("luxury")}
           />
         </div>
       )}

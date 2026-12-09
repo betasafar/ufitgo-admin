@@ -5,9 +5,27 @@ import { CheckboxRow } from "./wizard/shared";
 import { DOCUMENT_CHECKLIST, HAJJ_ITINERARY_STAGES, INCLUSION_PRESETS, ROOM_SHARING_OPTIONS, UMRAH_ITINERARY_STAGES } from "./wizard/wizard-content";
 import { emptyTemplates, fetchSavedTemplates, saveTemplates, type Template, type Templates } from "./package-template-data";
 
-// Admin-facing editor for the reusable Standard/Premium package templates. This is a
-// configuration screen, not part of the package wizard itself — applying a template to a
-// package happens from the wizard's Template step (see wizard/step-template.tsx).
+// Admin-facing editor for the reusable Standard/Premium/Luxury (Silver/Gold/Platinum) package
+// templates. This is a configuration screen, not part of the package wizard itself — applying
+// a template to a package happens from the wizard's Template step (see
+// wizard/step-template.tsx).
+const TIER_LABELS: Record<"standard" | "premium" | "luxury", string> = {
+  standard: "Silver (Standard)", premium: "Gold (Premium)", luxury: "Platinum (Luxury)",
+};
+
+// Hotels are conventionally rated in stars. The star row below edits just the "N-star" part
+// of the free-text expectedStandard field, leaving any extra detail (e.g. "near the Haram")
+// untouched, so admins keep the flexibility of free text while picking stars with one tap.
+function starsFromText(text: string): number {
+  const match = /(\d)\s*-?\s*star/i.exec(text);
+  const value = match ? Number(match[1]) : 4;
+  return Math.min(5, Math.max(1, value || 4));
+}
+function withStars(text: string, stars: number): string {
+  if (/\d\s*-?\s*star/i.test(text)) return text.replace(/\d\s*-?\s*star/i, `${stars}-star`);
+  const trimmed = text.trim();
+  return trimmed ? `${stars}-star, ${trimmed}` : `${stars}-star`;
+}
 export function PackageTemplatesEditor() {
   const [templates, setTemplates] = useState<Templates>(emptyTemplates);
   const [loading, setLoading] = useState(true);
@@ -37,31 +55,31 @@ export function PackageTemplatesEditor() {
     }
   }
 
-  const updateText = (level: "standard" | "premium", field: keyof Template, value: string) =>
+  const updateText = (level: "standard" | "premium" | "luxury", field: keyof Template, value: string) =>
     setTemplates((current) => ({ ...current, [level]: { ...current[level], [field]: value } }));
 
-  const toggleStage = (level: "standard" | "premium", type: "hajj" | "umrah", id: string) =>
+  const toggleStage = (level: "standard" | "premium" | "luxury", type: "hajj" | "umrah", id: string) =>
     setTemplates((current) => {
       const list = current[level].itineraryStageIds[type];
       const next = list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
       return { ...current, [level]: { ...current[level], itineraryStageIds: { ...current[level].itineraryStageIds, [type]: next } } };
     });
 
-  const toggleListField = (level: "standard" | "premium", field: "inclusionIds" | "documentIds" | "roomSharingIds", id: string) =>
+  const toggleListField = (level: "standard" | "premium" | "luxury", field: "inclusionIds" | "documentIds" | "roomSharingIds", id: string) =>
     setTemplates((current) => {
       const list = current[level][field];
       const next = list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
       return { ...current, [level]: { ...current[level], [field]: next } };
     });
 
-  const updateSuggestion = (level: "standard" | "premium", index: number, patch: Partial<{ city: string; expectedStandard: string }>) =>
+  const updateSuggestion = (level: "standard" | "premium" | "luxury", index: number, patch: Partial<{ city: string; expectedStandard: string }>) =>
     setTemplates((current) => ({
       ...current,
       [level]: { ...current[level], accommodationSuggestions: current[level].accommodationSuggestions.map((item, i) => (i === index ? { ...item, ...patch } : item)) },
     }));
-  const addSuggestion = (level: "standard" | "premium") =>
+  const addSuggestion = (level: "standard" | "premium" | "luxury") =>
     setTemplates((current) => ({ ...current, [level]: { ...current[level], accommodationSuggestions: [...current[level].accommodationSuggestions, { city: "", expectedStandard: "" }] } }));
-  const removeSuggestion = (level: "standard" | "premium", index: number) =>
+  const removeSuggestion = (level: "standard" | "premium" | "luxury", index: number) =>
     setTemplates((current) => ({ ...current, [level]: { ...current[level], accommodationSuggestions: current[level].accommodationSuggestions.filter((_, i) => i !== index) } }));
 
   const inputCls = "mt-1.5 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 py-2 font-normal";
@@ -71,13 +89,13 @@ export function PackageTemplatesEditor() {
   return (
     <section className="rounded-2xl border border-[#dbe2de] bg-white p-6 shadow-sm">
       <h2 className="font-brand text-lg font-bold text-[#17201c]">Package templates</h2>
-      <p className="mt-1 text-sm text-[#68716d]">Maintain reusable wording and checklists for Standard and Premium. Admins pick one of these from the Template step when creating a package, prefilling every wizard step.</p>
+      <p className="mt-1 text-sm text-[#68716d]">Maintain reusable wording and checklists for Silver, Gold and Platinum. Admins pick one of these from the Template step when creating a package, prefilling every wizard step.</p>
       <p className="mt-1 text-sm text-[#68716d]">Enter tentative departure ranges and expected hotel standards in the package fields, not as confirmed facts. {process.env.NEXT_PUBLIC_ENABLE_AGE_PRICING === "true" ? "Age discounts require a confirmed departure and passport verification." : "Child-specific checkout discounts are not enabled; do not promise a discount in template wording."}</p>
       <p className="mt-1 text-sm text-[#68716d]">Payment defaults are optional and never set a price or registration fee amount. Choose &quot;Leave unchanged&quot; to keep the current setting.</p>
       {message && <p role="status" className="mt-3 text-sm text-[#52605a]">{message}</p>}
-      {loaded && (["standard", "premium"] as const).map((level) => (
+      {loaded && (["standard", "premium", "luxury"] as const).map((level) => (
         <div key={level} className="mt-5 space-y-4 rounded-xl border border-[#dbe2de] p-4">
-          <h3 className="font-bold capitalize">{level}</h3>
+          <h3 className="font-bold">{TIER_LABELS[level]}</h3>
 
           <label className="block text-sm font-semibold text-[#52605a]">
             Description
@@ -130,10 +148,21 @@ export function PackageTemplatesEditor() {
             <p className="mt-1 text-xs text-[#68716d]">Prefills unconfirmed hotel rows for each city when the template is applied.</p>
             <div className="mt-2 space-y-2">
               {templates[level].accommodationSuggestions.map((item, index) => (
-                <div key={index} className="flex flex-wrap items-center gap-2">
-                  <input aria-label="City" placeholder="City" value={item.city} onChange={(event) => updateSuggestion(level, index, { city: event.target.value })} className="w-32 rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 py-2 text-sm" />
-                  <input aria-label="Expected standard" placeholder="Expected standard" value={item.expectedStandard} onChange={(event) => updateSuggestion(level, index, { expectedStandard: event.target.value })} className="flex-1 rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 py-2 text-sm" />
-                  <button type="button" className="text-sm text-red-600" onClick={() => removeSuggestion(level, index)}>Remove</button>
+                <div key={index} className="space-y-1.5 rounded-lg border border-[#e4e9e6] p-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input aria-label="City" placeholder="City" value={item.city} onChange={(event) => updateSuggestion(level, index, { city: event.target.value })} className="w-32 rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 py-2 text-sm" />
+                    <input aria-label="Expected standard" placeholder="Expected standard" value={item.expectedStandard} onChange={(event) => updateSuggestion(level, index, { expectedStandard: event.target.value })} className="flex-1 rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 py-2 text-sm" />
+                    <button type="button" className="text-sm text-red-600" onClick={() => removeSuggestion(level, index)}>Remove</button>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button key={star} type="button" aria-label={`${star} star${star > 1 ? "s" : ""}`}
+                        onClick={() => updateSuggestion(level, index, { expectedStandard: withStars(item.expectedStandard, star) })}
+                        className="text-xl leading-none" style={{ color: star <= starsFromText(item.expectedStandard) ? "#f4b41b" : "#d3dad7" }}>
+                        ★
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ))}
               <button type="button" onClick={() => addSuggestion(level)} className="rounded-lg border px-3 py-2 text-sm">Add city</button>

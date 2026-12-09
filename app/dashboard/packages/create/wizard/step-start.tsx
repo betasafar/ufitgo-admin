@@ -7,12 +7,13 @@ import type { PackageFormState } from "./use-package-form";
 const types: { value: "umrah" | "hajj" | "tour"; label: string; description: string }[] = [
   { value: "umrah", label: "Umrah", description: "Year-round pilgrimage, optionally in the Ramadan season." },
   { value: "hajj", label: "Hajj", description: "Annual pilgrimage. Departure dates are often confirmed later." },
-  { value: "tour", label: "Tour", description: "Other guided travel packages." },
+  { value: "tour", label: "Local tour", description: "Other guided travel packages." },
 ];
 
-const serviceLevels: { value: "standard" | "premium"; label: string; description: string }[] = [
-  { value: "standard", label: "Standard", description: "Comfortable, budget-conscious accommodation and service." },
-  { value: "premium", label: "Premium", description: "Higher standard hotels, closer proximity and added services." },
+const serviceLevels: { value: "standard" | "premium" | "luxury"; label: string; description: string }[] = [
+  { value: "standard", label: "Silver", description: "Comfortable, budget-conscious accommodation and service." },
+  { value: "premium", label: "Gold", description: "Higher standard hotels, closer proximity and added services." },
+  { value: "luxury", label: "Platinum", description: "Top-tier hotels within walking distance and a dedicated guide." },
 ];
 
 export function StepStart({ state }: { state: PackageFormState }) {
@@ -35,8 +36,8 @@ export function StepStart({ state }: { state: PackageFormState }) {
         </div>
       </div>
       <div>
-        <p className="text-sm font-semibold text-[#52605a]">Service level</p>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+        <p className="text-sm font-semibold text-[#52605a]">Tier</p>
+        <div className="mt-2 grid gap-3 sm:grid-cols-3">
           {serviceLevels.map((level) => (
             <RadioCard
               key={level.value}

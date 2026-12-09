@@ -352,7 +352,7 @@ export function usePackageForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.type]);
 
-  const applyTemplate = (template: Template, level: "standard" | "premium") => {
+  const applyTemplate = (template: Template, level: "standard" | "premium" | "luxury") => {
     const pkgType = form.type as PackageWizardType;
     const stageIds = pkgType === "hajj" ? template.itineraryStageIds.hajj : pkgType === "umrah" ? template.itineraryStageIds.umrah : [];
     const isTourType = pkgType !== "hajj" && pkgType !== "umrah";

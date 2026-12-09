@@ -31,12 +31,16 @@ export type Template = {
   agePricingRule?: { adultAge: number; infantAge: number; childDiscountPercent: number | null; infantDiscountPercent: number | null } | null;
 };
 
-export type Templates = { standard: Template; premium: Template };
+export type Templates = { standard: Template; premium: Template; luxury: Template };
 
 const allHajjStages = HAJJ_ITINERARY_STAGES.map((stage) => stage.id);
 const allUmrahStages = UMRAH_ITINERARY_STAGES.map((stage) => stage.id);
 const allDocuments = DOCUMENT_CHECKLIST.map((item) => item.id);
 
+// Silver/Gold/Platinum tiers map onto the backend's existing standard/premium/luxury service
+// levels. Star rating and room sharing follow common Umrah/Hajj operator practice: 3-star for
+// Silver, 4-star for Gold, 5-star for Platinum, with room sharing getting more private as the
+// tier goes up.
 export const emptyTemplates: Templates = {
   standard: {
     description: "This Standard package offers reliable, budget-friendly service with the essentials covered. Review the departure dates, accommodation, inclusions and terms before booking. Expected details are not yet confirmed.",
@@ -63,6 +67,27 @@ export const emptyTemplates: Templates = {
     description: "This Premium package offers enhanced comfort with better-located hotels and additional services for a more comfortable pilgrimage experience. Review the departure dates, accommodation, inclusions and terms before booking. Expected details are not yet confirmed.",
     itineraryStageIds: { hajj: allHajjStages, umrah: allUmrahStages },
     itineraryNote: "",
+    inclusionIds: ["visa", "flight", "accommodation", "transport", "meals", "guide"],
+    inclusionsNote: "",
+    documentIds: allDocuments,
+    documentsNote: "",
+    accommodationSuggestions: [
+      { city: "Makkah", expectedStandard: "4-star, closer to the Haram (not yet confirmed)" },
+      { city: "Madinah", expectedStandard: "4-star, closer to the Prophet's Mosque (not yet confirmed)" },
+    ],
+    roomSharingIds: ["triple", "double"],
+    accommodationNote: "",
+    servicesNote: "Private ground transport and a guide for key stops.",
+    priceBasis: "Price is per pilgrim, based on the room sharing selected.",
+    exclusions: "Personal expenses and laundry.",
+    childPolicy: "Children travel at the same price as adults unless an age-based discount is configured. Infant policy is set by the operator.",
+    registrationFeeBasis: "per_traveller",
+    installmentSplit: 50,
+  },
+  luxury: {
+    description: "This Luxury package offers premium hotels within walking distance of the Haram and the Prophet's Mosque, with a dedicated scholar/guide throughout. Review the departure dates, accommodation, inclusions and terms before booking. Expected details are not yet confirmed.",
+    itineraryStageIds: { hajj: allHajjStages, umrah: allUmrahStages },
+    itineraryNote: "",
     inclusionIds: ["visa", "flight", "accommodation", "transport", "meals", "guide", "ziyarah", "kit", "zamzam"],
     inclusionsNote: "",
     documentIds: allDocuments,
@@ -71,7 +96,7 @@ export const emptyTemplates: Templates = {
       { city: "Makkah", expectedStandard: "5-star, within 200m of the Haram (not yet confirmed)" },
       { city: "Madinah", expectedStandard: "5-star, within 100m of the Prophet's Mosque (not yet confirmed)" },
     ],
-    roomSharingIds: ["double", "triple"],
+    roomSharingIds: ["double"],
     accommodationNote: "",
     servicesNote: "Private ground transport and an experienced scholar/guide throughout.",
     priceBasis: "Price is per pilgrim, based on the room sharing selected.",
@@ -119,10 +144,11 @@ export function normalizeTemplate(raw: unknown, fallback: Template): Template {
 }
 
 export function normalizeTemplates(value: unknown): Templates {
-  const record = (value && typeof value === "object" ? value : {}) as { standard?: unknown; premium?: unknown };
+  const record = (value && typeof value === "object" ? value : {}) as { standard?: unknown; premium?: unknown; luxury?: unknown };
   return {
     standard: normalizeTemplate(record.standard, emptyTemplates.standard),
     premium: normalizeTemplate(record.premium, emptyTemplates.premium),
+    luxury: normalizeTemplate(record.luxury, emptyTemplates.luxury),
   };
 }
 
@@ -140,7 +166,7 @@ export async function saveTemplates(templates: Templates): Promise<void> {
   const response = await fetch("/api/admin/platform-settings/PACKAGE_TEMPLATES_V1", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ value: templates, description: "Reusable package wording, checklists and payment defaults for Standard and Premium" }),
+    body: JSON.stringify({ value: templates, description: "Reusable package wording, checklists and payment defaults for Standard, Premium and Luxury" }),
   });
   if (!response.ok) throw new Error("Unable to save templates.");
 }

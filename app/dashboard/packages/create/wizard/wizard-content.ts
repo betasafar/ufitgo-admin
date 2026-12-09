@@ -77,9 +77,16 @@ export type JourneyDefaults = {
   datesConfirmed: boolean;
 };
 
+// Silver/Gold/Platinum are the Start step's tier labels for standard/premium/luxury.
+export function tierLabel(serviceLevel: string): string {
+  if (serviceLevel === "premium") return "Gold";
+  if (serviceLevel === "luxury") return "Platinum";
+  return "Silver";
+}
+
 export const JOURNEY_DEFAULTS: Record<PackageWizardType, JourneyDefaults> = {
   hajj: {
-    titlePrefix: (serviceLevel) => `${serviceLevel === "premium" ? "Premium" : "Standard"} Hajj Package`,
+    titlePrefix: (serviceLevel) => `${tierLabel(serviceLevel)} Hajj Package`,
     // Classic Hajj packages typically run 30-40+ days covering the full rites and ziyarah.
     duration: 40,
     capacity: 40,
@@ -90,7 +97,7 @@ export const JOURNEY_DEFAULTS: Record<PackageWizardType, JourneyDefaults> = {
     datesConfirmed: false,
   },
   umrah: {
-    titlePrefix: (serviceLevel) => `${serviceLevel === "premium" ? "Premium" : "Standard"} Umrah Package`,
+    titlePrefix: (serviceLevel) => `${tierLabel(serviceLevel)} Umrah Package`,
     // A common short Umrah package is around 10 days.
     duration: 10,
     capacity: 30,
@@ -99,7 +106,7 @@ export const JOURNEY_DEFAULTS: Record<PackageWizardType, JourneyDefaults> = {
     datesConfirmed: true,
   },
   tour: {
-    titlePrefix: (serviceLevel) => `${serviceLevel === "premium" ? "Premium" : "Standard"} Tour Package`,
+    titlePrefix: (serviceLevel) => `${tierLabel(serviceLevel)} Local Tour Package`,
     duration: 7,
     capacity: 20,
     departingFrom: "Lagos",
@@ -111,7 +118,7 @@ export const JOURNEY_DEFAULTS: Record<PackageWizardType, JourneyDefaults> = {
 export function suggestTitle(type: PackageWizardType, season: string, serviceLevel: string): string {
   const defaults = JOURNEY_DEFAULTS[type] ?? JOURNEY_DEFAULTS.tour;
   if (type === "umrah" && season === "ramadan") {
-    return `${serviceLevel === "premium" ? "Premium" : "Standard"} Ramadan Umrah Package`;
+    return `${tierLabel(serviceLevel)} Ramadan Umrah Package`;
   }
   return defaults.titlePrefix(serviceLevel);
 }

@@ -2,7 +2,7 @@
 
 import { SectionCard } from "./shared";
 import type { PackageFormState, WizardStepId } from "./use-package-form";
-import { DOCUMENT_CHECKLIST, itineraryStagesForType, type PackageWizardType } from "./wizard-content";
+import { DOCUMENT_CHECKLIST, itineraryStagesForType, tierLabel, type PackageWizardType } from "./wizard-content";
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -23,7 +23,7 @@ export function StepReview({ state, onEditStep }: { state: PackageFormState; onE
       step: "start",
       rows: [
         { label: "Package type", value: form.type },
-        { label: "Service level", value: form.serviceLevel },
+        { label: "Tier", value: tierLabel(form.serviceLevel) },
         { label: "Operator", value: selectedOperator ? (selectedOperator.companyName || selectedOperator.tradingName) : "Not selected" },
         { label: "Title", value: form.title || "Untitled" },
       ],

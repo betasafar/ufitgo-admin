@@ -2,7 +2,7 @@
 
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import type { PackageFormState } from "./use-package-form";
-import { INCLUSION_PRESETS } from "./wizard-content";
+import { INCLUSION_PRESETS, tierLabel } from "./wizard-content";
 
 export function DraftSummary({ state }: { state: PackageFormState }) {
   const { form, selectedOperator, operatorId, priceOnRequest, packagePrice, missing, saving, isEdit, installmentValid, selectedInclusionIds } = state;
@@ -14,7 +14,7 @@ export function DraftSummary({ state }: { state: PackageFormState }) {
         <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#68716d]">Draft summary</p>
         <h2 className="mt-1 font-brand text-lg font-bold text-[#17201c]">{form.title.trim() || "Untitled package"}</h2>
         <p className="mt-1 text-sm text-[#68716d]">
-          {form.type.charAt(0).toUpperCase() + form.type.slice(1)} · {form.serviceLevel.charAt(0).toUpperCase() + form.serviceLevel.slice(1)}
+          {form.type.charAt(0).toUpperCase() + form.type.slice(1)} · {tierLabel(form.serviceLevel)}
         </p>
       </div>
       <div className="space-y-2 rounded-xl border border-[#dbe2de] bg-[#f8faf9] p-4 text-sm">
