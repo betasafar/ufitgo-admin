@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { FormField } from "@/components/forms/form-field"
+import { TurnstileWidget } from "@/components/auth/turnstile-widget"
 import { AuthRequestError, loginAdmin } from "@/lib/auth/client"
 
 interface LoginFormState {
@@ -41,6 +42,8 @@ export function LoginForm() {
   const [errors, setErrors] = useState<LoginErrors>({})
   const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [turnstileToken, setTurnstileToken] = useState("")
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -50,7 +53,7 @@ export function LoginForm() {
 
     setIsSubmitting(true)
     try {
-      await loginAdmin({ ...values, email: values.email.trim().toLowerCase() })
+      await loginAdmin({ ...values, email: values.email.trim().toLowerCase(), turnstileToken })
       router.replace("/dashboard")
       router.refresh()
     } catch (error) {
@@ -147,6 +150,8 @@ export function LoginForm() {
         >
           {isSubmitting ? <><LoaderCircle className="size-5 animate-spin" /> Signing in…</> : "Sign in"}
         </Button>
+
+        <TurnstileWidget siteKey={turnstileSiteKey} onVerify={setTurnstileToken} onExpire={() => setTurnstileToken("")} />
       </form>
 
       <p className="mt-9 text-xs text-[#9ba29f]">

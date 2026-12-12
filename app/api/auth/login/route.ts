@@ -34,6 +34,7 @@ export async function POST(request: Request) {
         email: credentials.email.trim().toLowerCase(),
         password: credentials.password,
         rememberMe: !!credentials.rememberMe,
+        turnstileToken: credentials.turnstileToken,
       }),
       ...(request.headers.get("user-agent") ? { headers: { "Content-Type": "application/json", "User-Agent": request.headers.get("user-agent")! } } : {}),
       cache: "no-store",

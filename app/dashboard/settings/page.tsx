@@ -206,6 +206,7 @@ const featureToggles: Array<{
   superAdminOnly?: boolean
 }> = [
   { key: "enableConciergeCalls", label: "In-App Concierge Voice Calls", desc: "Enable free in-app Agora voice calls between pilgrims and the admin Concierge Call Desk.", superAdminOnly: true },
+  { key: "enablePilgrimRiskScreening", label: "Pilgrim AML / Risk Screening", desc: "Allow admins to generate a pilgrim's AML/PEP/sanctions risk-screening status and share it with the assigned operator. Keep OFF until legal and NAHCON sign-off is complete — when off, no screening can be generated and nothing is shown or shareable, anywhere.", superAdminOnly: true },
   { key: "enablePilgrimFxAccount", badgeId: "fx", label: "Travel FX (SAR / USD Account & Cards)", desc: "Enable the Travel FX SAR / USD Virtual Account, 1-click Virtual Card, Physical Contactless Card ordering, and NFC Tap-to-Pay." },
   { key: "enablePilgrimFxConvertBack", label: "Allow Convert Back (SAR / USD → NGN)", desc: "Allow returning travellers to convert unspent SAR/USD back into their UfitFlex Naira balance. Keep OFF in Year 1 to lock in repeat trip retention." },
   { key: "enableCurrencyCalculator", badgeId: "calculator", label: "Currency Calculator", desc: "Enable the 3-way SAR/USD/NGN Pilgrim Currency Calculator, Makkah cost benchmarks, and personal exchange rate override." },

@@ -7,6 +7,7 @@ import { ConciergeCallWidget } from "@/components/calls/concierge-call-widget"
 import { CallHistoryAndCtaPanel } from "@/components/calls/call-history-and-cta-panel"
 import { useAdminSession } from "@/components/auth/session-provider"
 import { FaceMatchCard, type FaceMatchData } from "@/components/customers/face-match-card"
+import { RiskScreeningCard } from "@/components/customers/risk-screening-card"
 import {
   ArrowLeft,
   ArrowRight,
@@ -274,6 +275,17 @@ export default function CustomerDetailPage() {
   const [stageResetMessage, setStageResetMessage] = useState("")
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
+  const [riskScreeningEnabled, setRiskScreeningEnabled] = useState(false)
+
+  useEffect(() => {
+    fetch("/api/admin/customers/system/config", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload) => {
+        const config = payload?.data || payload
+        setRiskScreeningEnabled(config?.features?.enablePilgrimRiskScreening === true)
+      })
+      .catch(() => undefined)
+  }, [])
 
   const loadTravelDocs = async () => {
     if (!customerId) return
@@ -898,6 +910,7 @@ export default function CustomerDetailPage() {
               </div>
 
               <FaceMatchCard customerId={customerId} faceMatch={kyc?.faceMatch} />
+              <RiskScreeningCard customerId={customerId} featureEnabled={riskScreeningEnabled} isSuperAdmin={isSuperAdmin} />
 
               {/* Temporary Super-Admin-Only Setup Stage Reset Controls (matches Mobile "Complete your setup") */}
               {isSuperAdmin && (

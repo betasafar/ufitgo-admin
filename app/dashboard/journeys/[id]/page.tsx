@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import { OperatorReleasePanel } from "./operator-release-panel"
+import { RiskScreeningReleasePanel } from "./risk-screening-release-panel"
 import { HelpButton, TitleWithHelp, travelersHelp, visaHelp } from "./staff-help"
 import { TravelerDetailsForm, detailsFromTraveler, emptyTravelerDetails, type TravelerDetails } from "./traveler-details-form"
 import { AppSelect } from "@/components/ui/app-select"
@@ -473,6 +474,7 @@ export default function JourneyDetailPage() {
 
   const [booking, setBooking] = useState<BookingRecord | null>(null)
   const [visaFeatureEnabled, setVisaFeatureEnabled] = useState(true)
+  const [riskScreeningEnabled, setRiskScreeningEnabled] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null)
@@ -543,6 +545,7 @@ export default function JourneyDetailPage() {
 
       const configPayload = await configRes.json().catch(() => null)
       setVisaFeatureEnabled(configPayload?.features?.enableVisaProgress !== false)
+      setRiskScreeningEnabled(configPayload?.features?.enablePilgrimRiskScreening === true)
 
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Unable to load booking")
@@ -1457,6 +1460,9 @@ export default function JourneyDetailPage() {
       )}
 
       {activeTab === "operator" && id && <OperatorReleasePanel bookingId={String(id)} onToast={showToast} />}
+      {activeTab === "operator" && id && (
+        <RiskScreeningReleasePanel bookingId={String(id)} featureEnabled={riskScreeningEnabled} onToast={showToast} />
+      )}
 
       {activeTab === "travelers" && (
         <section className="rounded-2xl border border-[#dbe2de] bg-white p-5 shadow-sm">

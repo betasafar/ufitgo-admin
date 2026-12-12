@@ -38,6 +38,7 @@ import {
 import { OperatorReviewsAdminPanel } from "@/components/calls/operator-reviews-admin-panel"
 import { OperatorDocumentContacts } from "@/components/operators/operator-document-contacts"
 import { OperatorLifecycleActions } from "@/components/operators/operator-lifecycle-actions"
+import { OperatorEmailChangeAction } from "@/components/operators/operator-email-change-action"
 import { DocumentPreview } from "@/components/ui/document-preview"
 
 type PackageRecord = {
@@ -914,6 +915,15 @@ export default function OperatorDetailPage() {
                 {operator.businessOwner?.nin && <div>NIN: {operator.businessOwner.nin}</div>}
               </div>
             </section>
+
+            {!operator.closedAt && (
+              <OperatorEmailChangeAction
+                operatorId={String(operatorId)}
+                companyName={operator.companyName || ""}
+                currentEmail={operator.email || ""}
+                onChanged={(email) => setOperator((current) => current ? { ...current, email } : current)}
+              />
+            )}
 
             {verificationStatus.toLowerCase() === "approved" && (
               <OperatorLifecycleActions

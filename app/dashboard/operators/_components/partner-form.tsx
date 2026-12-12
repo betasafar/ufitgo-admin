@@ -226,6 +226,9 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
       supported_currencies: form.supported_currencies.split(",").map((item) => item.trim().toUpperCase()).filter(Boolean),
     }
     delete payload.officeAddress
+    // Login email can only be changed by a Super Admin, via the dedicated "Change login email"
+    // lifecycle action, which keeps sign-in and password-reset records in sync. Never sent here.
+    delete payload.email
     for (const key of ["businessType", "serviceTypes", "directorFirstName", "directorLastName", "contactPersonName",
       "licenceRelationship", "principalName", "principalLicence", "nahconLicenceExpiry", "principalLicenceExpiry"]) delete payload[key]
     if (isEdit) {
@@ -294,7 +297,9 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
         </div></section>
 
         <section className="rounded-xl border border-[#dbe2de] bg-white p-5 sm:p-6"><h2 className="font-brand text-xl font-bold text-[#17201c]">Account and primary contact</h2><div className="mt-5 grid gap-4 md:grid-cols-2">
-          <OnboardingInput label="Account email *" type="email" value={form.email} onChange={(event) => updateField("email", event.target.value)} required={isEdit} />
+          <OnboardingInput label="Account email *" type="email" value={form.email} disabled={isEdit}
+            onChange={(event) => updateField("email", event.target.value)} required={isEdit} />
+          {isEdit && <p className="md:col-span-2 -mt-3 text-xs text-[#68716d]">Only a Super Admin can change an operator&apos;s login email, from the organisation lifecycle actions below.</p>}
           <OnboardingPhone label="Account phone *" country={form.country} value={form.phone} onChange={(value) => updateField("phone", value)} />
           {!isGuide && <>
             <SearchableSelect label="Director Title" value={form.directorTitle} onChange={(value) => updateField("directorTitle", value)}
