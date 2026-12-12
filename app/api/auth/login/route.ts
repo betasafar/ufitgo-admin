@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { getAdminApiUrl } from "@/lib/auth/config"
-import type { AdminLoginResponse, LoginCredentials } from "@/lib/auth/types"
+import type { LoginResponse, LoginCredentials } from "@/lib/auth/types"
 import { refreshTokenFromHeader, setAuthCookies } from "@/lib/auth/cookies"
 
 function errorMessage(payload: unknown): string {
@@ -45,7 +45,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: errorMessage(payload) }, { status: upstream.status })
     }
 
-    const result = payload as AdminLoginResponse
+    const result = payload as LoginResponse
+
+    // Still mid-MFA: no session to create yet, just relay the pending-step shape as-is.
+    if (result.mfaRequired || result.mfaSetupRequired) {
+      return NextResponse.json(result)
+    }
+
     if (!result.access_token || !result.admin) {
       return NextResponse.json({ message: "The authentication service returned an invalid response." }, { status: 502 })
     }

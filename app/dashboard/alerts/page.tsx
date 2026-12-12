@@ -2,10 +2,10 @@
 
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
-import { AlertTriangle, BellRing, CheckCircle2, Hand, Loader2, Mail, Plus, RefreshCw, Trash2 } from "lucide-react"
+import { AlertTriangle, BellRing, CheckCircle2, Hand, Loader2, Mail, Plus, RefreshCw, ShieldCheck, ShieldOff, Trash2 } from "lucide-react"
 import { useCan } from "@/components/auth/permission-gate"
 
-type Category = "money" | "systems" | "compliance"
+type Category = "money" | "systems" | "compliance" | "security"
 
 type OpsAlert = {
   id: string
@@ -33,6 +33,7 @@ const CATEGORIES: Array<{ value: Category; label: string; hint: string }> = [
   { value: "money", label: "Money & payments", hint: "Withdrawals, card charges, refunds, transfers" },
   { value: "systems", label: "Systems", hint: "Failing jobs, providers, many failures at once" },
   { value: "compliance", label: "Compliance", hint: "Reserved for compliance issues" },
+  { value: "security", label: "Security", hint: "Account lockouts, OTP exhaustion, sign-ins from a new device or location" },
 ]
 
 function when(value?: string | null) {
@@ -55,6 +56,7 @@ export default function EmergencyAlertsPage() {
   const canAct = can(["reconciliation.manage"], "all")
   const canManageRecipients = can(["settings.manage"], "all")
   const [view, setView] = useState<"active" | "resolved">("active")
+  const [categoryFilter, setCategoryFilter] = useState<Category | "all">("all")
   const [alerts, setAlerts] = useState<OpsAlert[]>([])
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -129,6 +131,21 @@ export default function EmergencyAlertsPage() {
     }
   }
 
+  const resolveWithNote = async (alert: OpsAlert, fixedNote: string) => {
+    setBusyId(alert.id)
+    setError("")
+    setNotice("")
+    try {
+      await api(`/${alert.id}/resolve`, { method: "POST", body: JSON.stringify({ note: fixedNote }) })
+      setNotice(`Marked "${alert.title}" as ${fixedNote.toLowerCase()}.`)
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update this alert.")
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const saveRecipients = async () => {
     setSavingRecipients(true)
     setError("")
@@ -173,7 +190,8 @@ export default function EmergencyAlertsPage() {
     )
   }
 
-  const openCount = alerts.filter((a) => a.status === "open").length
+  const filteredAlerts = categoryFilter === "all" ? alerts : alerts.filter((a) => a.category === categoryFilter)
+  const openCount = filteredAlerts.filter((a) => a.status === "open").length
   let heading = "Nothing waiting"
 
   if (view === "resolved") {
@@ -190,14 +208,14 @@ export default function EmergencyAlertsPage() {
         </div>
       )
     }
-    if (alerts.length === 0) {
+    if (filteredAlerts.length === 0) {
       return (
         <div className="rounded-xl border border-[#d7e2dc] bg-white p-6 text-sm text-[#63736b]">
           {view === "active" ? "Nothing needs attention right now." : "No resolved alerts yet."}
         </div>
       )
     }
-    return alerts.map((alert) => (
+    return filteredAlerts.map((alert) => (
       <article
         key={alert.id}
         className={`rounded-xl border bg-white p-5 shadow-sm ${
@@ -239,28 +257,52 @@ export default function EmergencyAlertsPage() {
                 Open
               </Link>
             )}
-            {canAct && alert.status === "open" && (
-              <button
-                type="button"
-                onClick={() => void acknowledge(alert)}
-                disabled={busyId === alert.id}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#07845f] px-3 text-xs font-bold text-white hover:bg-[#066b4d] disabled:opacity-50"
-              >
-                <Hand className="size-3.5" /> Take it
-              </button>
-            )}
-            {canAct && alert.status !== "resolved" && (
-              <button
-                type="button"
-                onClick={() => {
-                  setResolving(alert)
-                  setNote("")
-                }}
-                disabled={busyId === alert.id}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#a9e6ca] bg-white px-3 text-xs font-bold text-[#13633c] hover:bg-[#eaf9f0] disabled:opacity-50"
-              >
-                <CheckCircle2 className="size-3.5" /> Resolve
-              </button>
+            {canAct && alert.category === "security" && alert.status !== "resolved" ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void resolveWithNote(alert, "Approved — reviewed as legitimate account activity.")}
+                  disabled={busyId === alert.id}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#07845f] px-3 text-xs font-bold text-white hover:bg-[#066b4d] disabled:opacity-50"
+                  title="This account activity has been reviewed and is confirmed legitimate"
+                >
+                  <ShieldCheck className="size-3.5" /> Approve
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void resolveWithNote(alert, "Not applicable — dismissed, no action needed.")}
+                  disabled={busyId === alert.id}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#c9d8d0] bg-white px-3 text-xs font-bold text-[#204236] hover:bg-[#edf5f0] disabled:opacity-50"
+                >
+                  <ShieldOff className="size-3.5" /> Not applicable
+                </button>
+              </>
+            ) : (
+              <>
+                {canAct && alert.status === "open" && (
+                  <button
+                    type="button"
+                    onClick={() => void acknowledge(alert)}
+                    disabled={busyId === alert.id}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#07845f] px-3 text-xs font-bold text-white hover:bg-[#066b4d] disabled:opacity-50"
+                  >
+                    <Hand className="size-3.5" /> Take it
+                  </button>
+                )}
+                {canAct && alert.status !== "resolved" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResolving(alert)
+                      setNote("")
+                    }}
+                    disabled={busyId === alert.id}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#a9e6ca] bg-white px-3 text-xs font-bold text-[#13633c] hover:bg-[#eaf9f0] disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="size-3.5" /> Resolve
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -314,6 +356,27 @@ export default function EmergencyAlertsPage() {
           <AlertTriangle className="mt-0.5 size-4 shrink-0" /> {error}
         </div>
       )}
+
+      <div className="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          onClick={() => setCategoryFilter("all")}
+          className={`rounded-full px-3 py-1.5 text-xs font-bold ${categoryFilter === "all" ? "bg-[#18241f] text-white" : "border border-[#c9d8d0] bg-white text-[#204236] hover:bg-[#edf5f0]"}`}
+        >
+          All
+        </button>
+        {CATEGORIES.map((cat) => (
+          <button
+            key={cat.value}
+            type="button"
+            onClick={() => setCategoryFilter(cat.value)}
+            title={cat.hint}
+            className={`rounded-full px-3 py-1.5 text-xs font-bold ${categoryFilter === cat.value ? "bg-[#18241f] text-white" : "border border-[#c9d8d0] bg-white text-[#204236] hover:bg-[#edf5f0]"}`}
+          >
+            {cat.label}
+          </button>
+        ))}
+      </div>
 
       <section className="space-y-3">{renderAlerts()}</section>
 
@@ -383,7 +446,7 @@ export default function EmergencyAlertsPage() {
             <button
               type="button"
               disabled={recipients.length >= 10}
-              onClick={() => setRecipients((rows) => [...rows, { id: crypto.randomUUID(), email: "", categories: ["money", "systems"] }])}
+              onClick={() => setRecipients((rows) => [...rows, { id: crypto.randomUUID(), email: "", categories: ["money", "systems", "security"] }])}
               className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#b9ccc2] bg-white px-4 text-sm font-bold text-[#204236] hover:bg-[#edf5f0] disabled:opacity-50"
             >
               <Plus className="size-4" /> Add person

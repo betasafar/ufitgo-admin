@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { FormField } from "@/components/forms/form-field"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
+import { MfaStep } from "@/components/auth/mfa-step"
 import { AuthRequestError, loginAdmin } from "@/lib/auth/client"
 
 interface LoginFormState {
@@ -43,7 +44,13 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [turnstileToken, setTurnstileToken] = useState("")
+  const [mfaStep, setMfaStep] = useState<{ mode: "verify" | "setup"; mfaToken: string } | null>(null)
   const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
+
+  function completeLogin() {
+    router.replace("/dashboard")
+    router.refresh()
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -53,9 +60,16 @@ export function LoginForm() {
 
     setIsSubmitting(true)
     try {
-      await loginAdmin({ ...values, email: values.email.trim().toLowerCase(), turnstileToken })
-      router.replace("/dashboard")
-      router.refresh()
+      const result = await loginAdmin({ ...values, email: values.email.trim().toLowerCase(), turnstileToken })
+      if (result.mfaRequired) {
+        setMfaStep({ mode: "verify", mfaToken: result.mfaToken })
+        return
+      }
+      if (result.mfaSetupRequired) {
+        setMfaStep({ mode: "setup", mfaToken: result.mfaToken })
+        return
+      }
+      completeLogin()
     } catch (error) {
       setErrors({
         form: error instanceof AuthRequestError ? error.message : "Unable to sign in. Please try again.",
@@ -63,6 +77,18 @@ export function LoginForm() {
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  if (mfaStep) {
+    return (
+      <MfaStep
+        mode={mfaStep.mode}
+        mfaToken={mfaStep.mfaToken}
+        rememberMe={values.rememberMe}
+        onComplete={completeLogin}
+        onBack={() => setMfaStep(null)}
+      />
+    )
   }
 
   return (

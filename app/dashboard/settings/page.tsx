@@ -15,6 +15,7 @@ import {
   UserRound,
 } from "lucide-react"
 import { useAdminSession } from "@/components/auth/session-provider"
+import { MfaSettingsCard } from "@/components/settings/mfa-settings-card"
 
 type IntelligenceConfig = {
   finderMode?: "disabled" | "free" | "paid"
@@ -3151,6 +3152,7 @@ export default function SettingsPage() {
           </form>
         </section>
       )}
+      {activeTab === "security" && <MfaSettingsCard />}
     </main>
   )
 }

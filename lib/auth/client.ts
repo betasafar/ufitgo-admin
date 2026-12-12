@@ -1,8 +1,9 @@
-import type { AdminProfile, LoginCredentials } from "@/lib/auth/types"
-
-interface LoginResult {
-  admin: AdminProfile
-}
+import type {
+  AdminProfile,
+  LoginCredentials,
+  LoginResponse,
+  MfaSetupStart,
+} from "@/lib/auth/types"
 
 export class AuthRequestError extends Error {
   constructor(message: string) {
@@ -11,20 +12,37 @@ export class AuthRequestError extends Error {
   }
 }
 
-export async function loginAdmin(credentials: LoginCredentials): Promise<LoginResult> {
-  const response = await fetch("/api/auth/login", {
+async function postJson<T>(url: string, body: unknown): Promise<T> {
+  const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(credentials),
+    body: JSON.stringify(body),
   })
-
   const payload = await response.json().catch(() => null)
-
   if (!response.ok) {
-    throw new AuthRequestError(payload?.message || "Unable to sign in. Please try again.")
+    throw new AuthRequestError(payload?.message || "Unable to complete this request.")
   }
+  return payload as T
+}
 
-  return payload as LoginResult
+export function loginAdmin(credentials: LoginCredentials): Promise<LoginResponse> {
+  return postJson<LoginResponse>("/api/auth/login", credentials)
+}
+
+export function verifyMfaLogin(mfaToken: string, code: string, rememberMe?: boolean): Promise<{ admin: AdminProfile }> {
+  return postJson("/api/auth/mfa/verify", { mfaToken, code, rememberMe })
+}
+
+export function startMfaSetupDuringLogin(mfaToken: string): Promise<MfaSetupStart> {
+  return postJson("/api/auth/mfa/setup/start", { mfaToken })
+}
+
+export function confirmMfaSetupDuringLogin(
+  mfaToken: string,
+  code: string,
+  rememberMe?: boolean,
+): Promise<{ admin: AdminProfile; backupCodes: string[] }> {
+  return postJson("/api/auth/mfa/setup/confirm", { mfaToken, code, rememberMe })
 }
 
 async function authRequest(url: string, body: Record<string, string>) {

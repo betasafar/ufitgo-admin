@@ -15,6 +15,7 @@ import {
   Plus,
   Search,
   Settings,
+  ShieldOff,
   Trash2,
   UserCog,
   X,
@@ -22,6 +23,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { PermissionGate } from "@/components/auth/permission-gate"
+import { useAdminSession } from "@/components/auth/session-provider"
 import {
   PERMISSION_DEFINITIONS,
   ROLE_DEFAULT_PERMISSIONS,
@@ -65,6 +67,13 @@ interface PasswordEditorState {
   name: string
   password: string
   confirm: string
+  showPassword: boolean
+}
+
+interface MfaResetState {
+  id: number
+  name: string
+  password: string
   showPassword: boolean
 }
 
@@ -169,6 +178,8 @@ async function apiRequest<T>(url: string, init?: RequestInit): Promise<T> {
 
 export function AdminAccessPanel() {
   const queryClient = useQueryClient()
+  const { admin: viewer } = useAdminSession()
+  const isSuperAdmin = viewer?.role === "SUPER_ADMIN" || Boolean(viewer?.permissions?.includes("*"))
 
   // Search & View state
   const [searchQuery, setSearchQuery] = useState("")
@@ -183,6 +194,8 @@ export function AdminAccessPanel() {
   const [roleForm, setRoleForm] = useState<RoleFormState | null>(null)
   const [inviteEditor, setInviteEditor] = useState<InviteEditorState | null>(null)
   const [passwordEditor, setPasswordEditor] = useState<PasswordEditorState | null>(null)
+  const [mfaReset, setMfaReset] = useState<MfaResetState | null>(null)
+  const [mfaResetError, setMfaResetError] = useState("")
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
 
   const [passwordError, setPasswordError] = useState("")
@@ -301,6 +314,24 @@ export function AdminAccessPanel() {
         requestError instanceof Error
           ? requestError.message
           : "Unable to update password.",
+      ),
+  })
+
+  const resetMfaMutation = useMutation({
+    mutationFn: ({ id, password }: { id: number; password: string }) =>
+      apiRequest<{ ok: boolean }>(`/api/admin/auth/mfa/reset/${id}`, {
+        method: "POST",
+        body: JSON.stringify({ password }),
+      }),
+    onSuccess: (_payload, variables) => {
+      setMfaReset(null)
+      setMfaResetError("")
+      setNotice(`MFA reset for admin #${variables.id}. They must set it up again before their next session.`)
+      window.setTimeout(() => setNotice(""), 6000)
+    },
+    onError: (requestError) =>
+      setMfaResetError(
+        requestError instanceof Error ? requestError.message : "Unable to reset MFA for this administrator.",
       ),
   })
 
@@ -456,6 +487,17 @@ export function AdminAccessPanel() {
   const loading = adminsQuery.isLoading || catalogQuery.isLoading
   const totalAdmins = adminsQuery.data?.length || 0
 
+  let confirmationDescription = ""
+  if (confirmState) {
+    if (confirmState.type === "delete") {
+      confirmationDescription = "This permanently removes the administrator account and cannot be undone."
+    } else if (confirmState.isActive) {
+      confirmationDescription = "This immediately signs them out and blocks access until reactivated."
+    } else {
+      confirmationDescription = "This restores their access to the admin dashboard."
+    }
+  }
+
   return (
     <PermissionGate
       permissions={["settings.manage"]}
@@ -603,6 +645,18 @@ export function AdminAccessPanel() {
                         <KeyRound className="mr-2 size-4 text-[#07845f]" />
                         Set Password
                       </Button>
+
+                      {isSuperAdmin && (
+                        <Button
+                          variant="outline"
+                          onClick={() => setMfaReset({ id: selectedAdmin.id, name: selectedAdmin.name, password: "", showPassword: false })}
+                          className="h-10 rounded-lg border-[#d9dfdc] text-[#17201c]"
+                          title="Use if this admin lost their authenticator device — they must set MFA up again before their next sign-in"
+                        >
+                          <ShieldOff className="mr-2 size-4 text-[#a43229]" />
+                          Reset MFA
+                        </Button>
+                      )}
 
                       {selectedAdmin.email !== "admin@ufitgo.ng" && (
                         <>
@@ -1421,6 +1475,67 @@ export function AdminAccessPanel() {
                   ) : (
                     "Update password"
                   )}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {mfaReset && (
+          <div
+            className="fixed inset-0 z-50 grid place-items-center bg-[#17201c]/35 p-5"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Reset administrator MFA"
+          >
+            <div className="w-full max-w-md rounded-2xl border border-[#dbe2de] bg-white p-6 shadow-xl">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#a43229]">Reset MFA</p>
+                  <h2 className="mt-1 font-brand text-xl font-bold text-[#17201c]">{mfaReset.name}</h2>
+                </div>
+                <button aria-label="Close" onClick={() => { setMfaReset(null); setMfaResetError("") }}>
+                  <X className="size-5" />
+                </button>
+              </div>
+              <p className="mt-2 text-sm text-[#68716d]">
+                Use this only if {mfaReset.name} lost their authenticator device. It clears their current MFA
+                enrollment and backup codes — they will be required to set MFA up again before their next sign-in.
+              </p>
+              {mfaResetError && (
+                <p role="alert" className="mt-3 flex items-center gap-2 rounded-lg border border-[#f4c7c3] bg-[#fff4f2] px-3 py-2 text-xs text-[#9f261f]">
+                  <CircleAlert className="size-4 shrink-0" /> {mfaResetError}
+                </p>
+              )}
+              <label className="mt-4 block text-xs font-bold uppercase tracking-wider text-[#68716d]">
+                Confirm your own password
+                <div className="relative mt-2">
+                  <Input
+                    type={mfaReset.showPassword ? "text" : "password"}
+                    value={mfaReset.password}
+                    onChange={(event) => setMfaReset({ ...mfaReset, password: event.target.value })}
+                    className="h-11 bg-white pr-10"
+                  />
+                  <button
+                    type="button"
+                    aria-label={mfaReset.showPassword ? "Hide password" : "Show password"}
+                    onClick={() => setMfaReset({ ...mfaReset, showPassword: !mfaReset.showPassword })}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#9aa19e]"
+                  >
+                    {mfaReset.showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
+              </label>
+              <div className="mt-6 flex justify-end gap-3">
+                <Button variant="outline" onClick={() => { setMfaReset(null); setMfaResetError("") }} className="h-10 rounded-lg">
+                  Cancel
+                </Button>
+                <Button
+                  onClick={() => resetMfaMutation.mutate({ id: mfaReset.id, password: mfaReset.password })}
+                  disabled={resetMfaMutation.isPending || !mfaReset.password}
+                  className="h-10 rounded-lg bg-[#a43229] px-5 text-white hover:bg-[#8c2a22]"
+                >
+                  {resetMfaMutation.isPending ? <LoaderCircle className="size-4 animate-spin" /> : "Reset MFA"}
                 </Button>
               </div>
             </div>
