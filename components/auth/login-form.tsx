@@ -143,15 +143,15 @@ export function LoginForm() {
           </Link>
         </div>
 
+        <TurnstileWidget siteKey={turnstileSiteKey} onVerify={setTurnstileToken} onExpire={() => setTurnstileToken("")} />
+
         <Button
           type="submit"
-          disabled={isSubmitting}
+          disabled={isSubmitting || (!!turnstileSiteKey && !turnstileToken)}
           className="h-14 w-full rounded-lg bg-[#08ad80] text-base font-bold text-white shadow-[0_12px_28px_rgba(8,173,128,0.18)] hover:bg-[#078c69]"
         >
           {isSubmitting ? <><LoaderCircle className="size-5 animate-spin" /> Signing in…</> : "Sign in"}
         </Button>
-
-        <TurnstileWidget siteKey={turnstileSiteKey} onVerify={setTurnstileToken} onExpire={() => setTurnstileToken("")} />
       </form>
 
       <p className="mt-9 text-xs text-[#9ba29f]">
