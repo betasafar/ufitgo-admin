@@ -384,7 +384,7 @@ export default function TreasuryFloatPage() {
                 <strong>₦{Number(treasury?.ufitgoRevenue?.packageCommissionRevenue ?? 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}</strong>
               </div>
               <div className="flex justify-between">
-                <span>Open Slot Pass &amp; Intelligence Sales:</span>
+                <span>See It First Pass &amp; Intelligence Sales:</span>
                 <strong>₦{Number(treasury?.ufitgoRevenue?.intelligencePassRevenue ?? 0).toLocaleString("en-NG", { minimumFractionDigits: 2 })}</strong>
               </div>
               </div>

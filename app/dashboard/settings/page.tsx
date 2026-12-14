@@ -223,7 +223,7 @@ const featureToggles: Array<{
   { key: "enableSensitiveFaceCheck", label: "Face check for PIN and secret-question changes", desc: "Before a customer can change their PIN or secret question, they must pass a live face check against the selfie from their BVN face match. Needs the face match service to be deployed first (see Face check strictness below). Customers below Tier 2 are not asked." },
   { key: "enableAutoSave", label: "Auto-save rules", desc: "Let customers save part of every bank transfer into a UfitSave goal or WeFitSave group automatically (set up once with their PIN). Turning this off pauses all rules; nothing is deleted." },
   { key: "enableHalalLock", badgeId: "halal-lock", label: "Halal Lock (Fixed Tenor)", desc: "Enable fixed-tenor Halal lump-sum locks (90–365 days) with Mudarabah profit or 0% Wadiah safekeeping." },
-  { key: "enableTravelIntelligence", badgeId: "intelligence", label: "Plan Open Slot (Hajj Intelligence)", desc: "Enable the Plan Open Slot banner/card on Home, availability alerts, and Hajj package comparison." },
+  { key: "enableTravelIntelligence", badgeId: "intelligence", label: "See It First (Hajj Intelligence)", desc: "Enable the See It First banner/card on Home, availability alerts, and Hajj package comparison." },
   { key: "enableProactiveAdvisorNudge", label: "Proactive AI nudge", desc: "Show a bottom-sheet inviting users to chat with the AI Advisor after repeated zero-result searches." },
   { key: "enableReferralProgram", label: "Referral & rewards", desc: "Enable the refer & earn program (signup and package-sale bonuses) across the app." },
   { key: "enableOperatorDirectory", label: "Operator directory", desc: "Show the browsable \"All Operators\" list in the app. Consider keeping off while onboarding few operators." },
@@ -1144,15 +1144,15 @@ export default function SettingsPage() {
       return
     }
     if (!passConfigs.hajj.endsOn) {
-      showToast("error", "Set the Hajj Open Slot Pass end date.")
+      showToast("error", "Set the Hajj See It First Pass end date.")
       return
     }
     if (passConfigs.ramadan.mode === "paid" && (!passConfigs.ramadan.startsOn || !passConfigs.ramadan.endsOn || passConfigs.ramadan.startsOn > passConfigs.ramadan.endsOn)) {
-      showToast("error", "Set a valid Ramadan Open Slot Pass travel window.")
+      showToast("error", "Set a valid Ramadan See It First Pass travel window.")
       return
     }
     if (!Number.isInteger(Number(passConfigs.umrah.durationDays)) || Number(passConfigs.umrah.durationDays) < 1) {
-      showToast("error", "Set a valid Umrah Open Slot Pass duration.")
+      showToast("error", "Set a valid Umrah See It First Pass duration.")
       return
     }
     setSavingIntelligence(true)
@@ -2746,7 +2746,7 @@ export default function SettingsPage() {
                 </div>
               </div>
             </CollapsibleFeeCard>
-            <CollapsibleFeeCard title="Hajj & Umrah Intelligence" description="Control Finder availability. Configure customer-facing Base and Plus prices in the Open Slot Pass catalogue below." isExpanded={!collapsedFeeCards.includes("intelligence")} onToggle={() => toggleFeeCard("intelligence")} action={<button type="button" onClick={() => void saveIntelligenceConfig()} disabled={savingIntelligence} className="h-10 rounded-lg bg-[#0d7d5f] px-4 text-sm font-bold text-white hover:bg-[#0b6b51] disabled:opacity-50">{savingIntelligence ? "Saving..." : "Save Intelligence"}</button>}>
+            <CollapsibleFeeCard title="Hajj & Umrah Intelligence" description="Control Finder availability. Configure customer-facing Base and Plus prices in the See It First Pass catalogue below." isExpanded={!collapsedFeeCards.includes("intelligence")} onToggle={() => toggleFeeCard("intelligence")} action={<button type="button" onClick={() => void saveIntelligenceConfig()} disabled={savingIntelligence} className="h-10 rounded-lg bg-[#0d7d5f] px-4 text-sm font-bold text-white hover:bg-[#0b6b51] disabled:opacity-50">{savingIntelligence ? "Saving..." : "Save Intelligence"}</button>}>
               <div className="grid gap-4 lg:grid-cols-3">
                 {(["finderMode", "comparisonMode"] as const).map((key) => (
                   <label key={key} className="text-xs font-semibold text-[#68716d]">{key === "finderMode" ? "Available Slot Finder" : "Package Comparison"}
@@ -2760,7 +2760,7 @@ export default function SettingsPage() {
               </div>
               <div className="mt-5 border-t border-[#dbe2de] pt-5">
                 <div>
-                  <p className="text-sm font-bold text-[#17201c]">Open Slot Pass catalogue</p>
+                  <p className="text-sm font-bold text-[#17201c]">See It First Pass catalogue</p>
                   <p className="mt-1 max-w-2xl text-xs leading-5 text-[#68716d]">Set the customer-facing Base and Plus prices for each journey. Hajj and Ramadan passes end on Admin-selected dates; regular Umrah is valid for a number of days from purchase.</p>
                 </div>
                 <div className="mt-4 grid gap-4 xl:grid-cols-3">
@@ -2771,7 +2771,7 @@ export default function SettingsPage() {
                       <div key={journey} className="rounded-lg border border-[#dbe2de] bg-white p-4">
                         <div className="flex items-center justify-between gap-3">
                           <p className="text-sm font-bold text-[#17201c]">{label}</p>
-                          <select aria-label={`${label} Open Slot Pass availability`} value={pass.mode} onChange={(event) => setIntelligenceDraft((current: IntelligenceConfig | null) => ({ ...intelligenceConfig, ...current, openSlotPasses: { ...openSlotPasses, [journey]: { ...pass, mode: event.target.value as OpenSlotPassConfig["mode"] } } }))} className="h-9 rounded-lg border border-[#d3dad7] bg-white px-2 text-xs font-semibold text-[#17201c] outline-none focus:border-[#0d7d5f]">
+                          <select aria-label={`${label} See It First Pass availability`} value={pass.mode} onChange={(event) => setIntelligenceDraft((current: IntelligenceConfig | null) => ({ ...intelligenceConfig, ...current, openSlotPasses: { ...openSlotPasses, [journey]: { ...pass, mode: event.target.value as OpenSlotPassConfig["mode"] } } }))} className="h-9 rounded-lg border border-[#d3dad7] bg-white px-2 text-xs font-semibold text-[#17201c] outline-none focus:border-[#0d7d5f]">
                             <option value="disabled">Disabled</option>
                             <option value="paid">Paid</option>
                           </select>
@@ -2792,11 +2792,11 @@ export default function SettingsPage() {
                           <div className="mt-3 grid gap-3">
                             {journey === "ramadan" && (
                               <label className="text-xs font-semibold text-[#68716d]">Available from
-                                <input aria-label="Ramadan Open Slot Pass start date" type="date" value={pass.startsOn ?? ""} onChange={(event) => setIntelligenceDraft((current: IntelligenceConfig | null) => ({ ...intelligenceConfig, ...current, openSlotPasses: { ...openSlotPasses, ramadan: { ...pass, startsOn: event.target.value || null } } }))} className="mt-1 block h-10 w-full rounded-lg border border-[#d3dad7] bg-white px-3 text-sm outline-none focus:border-[#0d7d5f]" />
+                                <input aria-label="Ramadan See It First Pass start date" type="date" value={pass.startsOn ?? ""} onChange={(event) => setIntelligenceDraft((current: IntelligenceConfig | null) => ({ ...intelligenceConfig, ...current, openSlotPasses: { ...openSlotPasses, ramadan: { ...pass, startsOn: event.target.value || null } } }))} className="mt-1 block h-10 w-full rounded-lg border border-[#d3dad7] bg-white px-3 text-sm outline-none focus:border-[#0d7d5f]" />
                               </label>
                             )}
                             <label className="text-xs font-semibold text-[#68716d]">Pass ends
-                              <input aria-label={`${label} Open Slot Pass end date`} type="date" value={pass.endsOn ?? ""} onChange={(event) => setIntelligenceDraft((current: IntelligenceConfig | null) => ({ ...intelligenceConfig, ...current, openSlotPasses: { ...openSlotPasses, [journey]: { ...pass, endsOn: event.target.value || null } } }))} className="mt-1 block h-10 w-full rounded-lg border border-[#d3dad7] bg-white px-3 text-sm outline-none focus:border-[#0d7d5f]" />
+                              <input aria-label={`${label} See It First Pass end date`} type="date" value={pass.endsOn ?? ""} onChange={(event) => setIntelligenceDraft((current: IntelligenceConfig | null) => ({ ...intelligenceConfig, ...current, openSlotPasses: { ...openSlotPasses, [journey]: { ...pass, endsOn: event.target.value || null } } }))} className="mt-1 block h-10 w-full rounded-lg border border-[#d3dad7] bg-white px-3 text-sm outline-none focus:border-[#0d7d5f]" />
                             </label>
                           </div>
                         )}
@@ -2808,9 +2808,9 @@ export default function SettingsPage() {
               <div className="mt-4 rounded-lg border border-[#d9dfdc] bg-white p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-sm font-bold text-[#17201c]">Open Slot introduction popup</p>
+                    <p className="text-sm font-bold text-[#17201c]">See It First introduction popup</p>
                     <p className="mt-1 max-w-3xl text-xs leading-5 text-[#68716d]">
-                      A friendly one-time popup that introduces Open Slot to customers and sends them to the Slot Finder. It is designed not to annoy: customers see it at most twice per journey, at least 14 days apart, and never more than once a week across all journeys.
+                      A friendly one-time popup that introduces See It First to customers and sends them to the Slot Finder. It is designed not to annoy: customers see it at most twice per journey, at least 14 days apart, and never more than once a week across all journeys.
                     </p>
                   </div>
                   <label className="flex items-center gap-2 text-xs font-bold text-[#17201c]">
@@ -2821,7 +2821,7 @@ export default function SettingsPage() {
                 <ul className="mt-2 max-w-3xl list-disc space-y-1 pl-5 text-xs leading-5 text-[#68716d]">
                   <li><strong>Who sees it:</strong> signed-in customers who have used the app on at least 2 different days and do not already have a pass for that journey. Never in a customer's first session.</li>
                   <li><strong>When:</strong> only on Home or Explore after they have stayed a few seconds, a bit sooner when a search has very few results. Never during checkout, payment or while the app is locked, and never on top of another popup.</li>
-                  <li><strong>When it cannot show:</strong> if the Slot Finder is Disabled or the Plan Open Slot feature is off, or the journey's pass is not set to Paid (for Hajj, the season campaign must be Live). It then stays hidden everywhere, whatever is set here.</li>
+                  <li><strong>When it cannot show:</strong> if the Slot Finder is Disabled or the See It First feature is off, or the journey's pass is not set to Paid (for Hajj, the season campaign must be Live). It then stays hidden everywhere, whatever is set here.</li>
                   <li><strong>The button</strong> opens the Slot Finder for that journey. Customers see real results before they buy anything. "Not now" closes it.</li>
                   <li>Leave the image and wording empty to use the built-in text, which already shows the pass price and what it includes. Changes reach customers within a minute of clicking <strong>Save Intelligence</strong>.</li>
                 </ul>
@@ -2852,7 +2852,7 @@ export default function SettingsPage() {
                           <input aria-label={`${label} popup headline`} maxLength={60} placeholder={journey === "umrah" ? "Never miss an Umrah seat" : journey === "ramadan" ? "Secure your Ramadan Umrah seat" : "Find your Hajj seat early"} value={item.title ?? ""} onChange={(event) => setItem({ title: event.target.value })} className="mt-1 block h-10 w-full rounded-lg border border-[#d3dad7] bg-white px-3 text-sm font-normal outline-none focus:border-[#0d7d5f]" />
                         </label>
                         <label className="mt-3 block text-xs font-semibold text-[#68716d]">Message (optional, up to 160 characters)
-                          <textarea aria-label={`${label} popup message`} maxLength={160} rows={3} placeholder="Open Slot shows verified packages that still have seats for your whole group." value={item.body ?? ""} onChange={(event) => setItem({ body: event.target.value })} className="mt-1 block w-full rounded-lg border border-[#d3dad7] bg-white px-3 py-2 text-sm font-normal outline-none focus:border-[#0d7d5f]" />
+                          <textarea aria-label={`${label} popup message`} maxLength={160} rows={3} placeholder="See It First shows verified packages that still have seats for your whole group." value={item.body ?? ""} onChange={(event) => setItem({ body: event.target.value })} className="mt-1 block w-full rounded-lg border border-[#d3dad7] bg-white px-3 py-2 text-sm font-normal outline-none focus:border-[#0d7d5f]" />
                         </label>
                         <p className="mt-2 text-xs leading-5 text-[#68716d]">Only claim what is true. The popup already lists the pass benefits and price automatically.</p>
                       </div>
@@ -2861,13 +2861,13 @@ export default function SettingsPage() {
                 </div>
               </div>
               <div className="mt-4 rounded-lg border border-[#d9dfdc] bg-white p-4">
-                <p className="text-sm font-bold text-[#17201c]">Early access for Open Slot Pass holders</p>
+                <p className="text-sm font-bold text-[#17201c]">Early access for See It First Pass holders</p>
                 <p className="mt-1 max-w-3xl text-xs leading-5 text-[#68716d]">
-                  Give paying customers a head start. When you set hours here, every <strong>new</strong> package for that journey is shown only to customers with an active Open Slot Pass for the first few hours. After that it appears for everyone. Customers without a pass are told how many new packages are waiting, so they know what the pass offers, but cannot open them.
+                  Give paying customers a head start. When you set hours here, every <strong>new</strong> package for that journey is shown only to customers with an active See It First Pass for the first few hours. After that it appears for everyone. Customers without a pass are told how many new packages are waiting, so they know what the pass offers, but cannot open them.
                 </p>
                 <ul className="mt-2 max-w-3xl list-disc space-y-1 pl-5 text-xs leading-5 text-[#68716d]">
                   <li><strong>0 hours turns it off.</strong> New packages are public immediately, exactly as today. This is the starting setting.</li>
-                  <li>It only works while Open Slot is switched on. If you set <strong>Available Slot Finder</strong> to Disabled (or turn off the Plan Open Slot feature), every package is public immediately, whatever hours are set here. It also needs the journey's Open Slot Pass set to <strong>Paid</strong> above (and, for Hajj, the Hajj season campaign <strong>Live</strong>). Otherwise nobody could buy a pass to see the new packages, so they stay public.</li>
+                  <li>It only works while See It First is switched on. If you set <strong>Available Slot Finder</strong> to Disabled (or turn off the See It First feature), every package is public immediately, whatever hours are set here. It also needs the journey's See It First Pass set to <strong>Paid</strong> above (and, for Hajj, the Hajj season campaign <strong>Live</strong>). Otherwise nobody could buy a pass to see the new packages, so they stay public.</li>
                   <li>Only packages created from now on are affected. Packages that are already live stay visible to everyone.</li>
                   <li>The wait starts when the operator creates the package. It applies to the app and the website lists. A direct link to a package always opens, and booking is never blocked.</li>
                   <li>Pass holders also get availability alerts for these packages as soon as they appear.</li>
