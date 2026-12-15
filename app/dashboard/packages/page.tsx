@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { AppSelect } from "@/components/ui/app-select"
 import { PaginationBar } from "@/components/ui/pagination-bar"
-import { Banknote, Calendar, FileText, Package as PackageIcon, Plus, Search, Sparkles, TicketPercent, Users } from "lucide-react"
+import { Banknote, Calendar, FileText, Loader2, Package as PackageIcon, Plus, Search, Sparkles, TicketPercent, Trash2, TriangleAlert, Users, X } from "lucide-react"
 
 type PackageRecord = {
   id?: string | number
@@ -139,6 +139,10 @@ export default function PackagesPage() {
   const [collectionFilter, setCollectionFilter] = useState("all")
   const [partnerFilter, setPartnerFilter] = useState<(typeof partnerTypeOptions)[number]["value"]>("all")
   const [page, setPage] = useState(1)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false)
+  const [bulkDeleting, setBulkDeleting] = useState(false)
+  const [bulkDeleteError, setBulkDeleteError] = useState("")
 
   useEffect(() => {
     const partner = new URLSearchParams(window.location.search).get("partner")
@@ -160,6 +164,10 @@ export default function PackagesPage() {
 
   useEffect(() => setPage(1), [debouncedSearch, statusFilter, collectionFilter, partnerFilter])
 
+  // The selectable set changes whenever the underlying page/filter/search changes, so a stale
+  // selection referring to rows no longer on screen would be confusing — clear it alongside.
+  useEffect(() => setSelectedIds(new Set()), [debouncedSearch, statusFilter, collectionFilter, partnerFilter, page])
+
   const { data, isLoading, isFetching, error, refetch } = useQuery<PackagesQueryResult>({
     queryKey: ["packages", debouncedSearch, statusFilter, collectionFilter, partnerFilter, page],
     queryFn: () => fetchPackages({ search: debouncedSearch, status: statusFilter, collection: collectionFilter, partnerType: partnerFilter, page }),
@@ -177,6 +185,55 @@ export default function PackagesPage() {
 
   const seatsFilledPercent = summary.totalCapacity > 0 ? Math.round((summary.totalBooked / summary.totalCapacity) * 100) : 0
   const showsCatalogNotice = PARTNER_TYPES_WITHOUT_CATALOG.has(partnerFilter)
+
+  // Bulk delete is intentionally limited to draft packages on this page — an active package may
+  // already have real bookings against it, so it isn't safe to offer alongside a plain
+  // select-everything checkbox the way a draft (nothing booked yet) is.
+  const draftPackages = useMemo(() => packages.filter((pkg) => (pkg.status || "draft") === "draft"), [packages])
+  const allDraftsSelected = draftPackages.length > 0 && draftPackages.every((pkg) => selectedIds.has(String(pkg.id)))
+  const selectedCount = selectedIds.size
+
+  function toggleSelectAllDrafts() {
+    setSelectedIds((current) => {
+      if (allDraftsSelected) return new Set()
+      return new Set(draftPackages.map((pkg) => String(pkg.id)))
+    })
+  }
+
+  function toggleSelectOne(id: string) {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  async function confirmBulkDelete() {
+    setBulkDeleting(true)
+    setBulkDeleteError("")
+    const ids = Array.from(selectedIds)
+    const failures: string[] = []
+    for (const id of ids) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const response = await fetch(`/api/admin/operator-auth/packages/${id}`, { method: "DELETE" })
+        if (!response.ok) {
+          const payload = await response.json().catch(() => null)
+          failures.push(`#${id}: ${payload?.details?.message || payload?.message || "Unable to delete"}`)
+        }
+      } catch {
+        failures.push(`#${id}: Network error`)
+      }
+    }
+    setBulkDeleting(false)
+    setConfirmingBulkDelete(false)
+    setSelectedIds(new Set())
+    if (failures.length) {
+      setBulkDeleteError(`${ids.length - failures.length} of ${ids.length} deleted. Failed: ${failures.join("; ")}`)
+    }
+    void refetch()
+  }
 
   return (
     <main className="space-y-6 p-5 sm:p-8">
@@ -270,11 +327,38 @@ export default function PackagesPage() {
         </div>
       </section>
 
+      {bulkDeleteError && (
+        <div className="flex items-start justify-between gap-3 rounded-lg bg-[#fff0ee] px-4 py-3 text-sm leading-6 text-[#a43229]">
+          <span>{bulkDeleteError}</span>
+          <button type="button" onClick={() => setBulkDeleteError("")} aria-label="Dismiss" className="shrink-0"><X className="size-4" /></button>
+        </div>
+      )}
+
+      {selectedCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#0d7d5f] bg-[#eaf9f3] px-4 py-3">
+          <p className="text-sm font-bold text-[#0d7d5f]">{selectedCount} draft package{selectedCount === 1 ? "" : "s"} selected</p>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setSelectedIds(new Set())} className="text-sm font-bold text-[#52605a] hover:underline">Clear</button>
+            <button type="button" onClick={() => setConfirmingBulkDelete(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#a43229] px-4 text-sm font-bold text-white hover:bg-[#8c2a22]"><Trash2 className="size-4" /> Delete selected</button>
+          </div>
+        </div>
+      )}
+
       <section className="overflow-hidden rounded-xl border border-[#dbe2de] bg-white shadow-sm">
         <div className="overflow-x-auto">
           <table className="min-w-[980px] w-full text-left text-sm">
             <thead className="bg-[#f7f9f8] text-[10px] uppercase tracking-[0.12em] text-[#7b8580]">
               <tr>
+                <th className="w-10 px-5 py-3">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all draft packages on this page"
+                    checked={allDraftsSelected}
+                    disabled={draftPackages.length === 0}
+                    onChange={toggleSelectAllDrafts}
+                    className="size-4 accent-[#0d7d5f]"
+                  />
+                </th>
                 <th className="px-5 py-3 font-bold">Package</th>
                 <th className="px-5 py-3 font-bold">Partner</th>
                 <th className="px-5 py-3 font-bold">Dates</th>
@@ -286,15 +370,15 @@ export default function PackagesPage() {
             <tbody className="divide-y divide-[#edf1ef]">
               {isLoading ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-14 text-center text-sm text-[#7b8580]">Loading packages…</td>
+                  <td colSpan={7} className="px-5 py-14 text-center text-sm text-[#7b8580]">Loading packages…</td>
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-14 text-center text-sm text-[#a43229]">{error instanceof Error ? error.message : "Unable to load packages"}</td>
+                  <td colSpan={7} className="px-5 py-14 text-center text-sm text-[#a43229]">{error instanceof Error ? error.message : "Unable to load packages"}</td>
                 </tr>
               ) : packages.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-14 text-center text-sm text-[#7b8580]">
+                  <td colSpan={7} className="px-5 py-14 text-center text-sm text-[#7b8580]">
                     {showsCatalogNotice
                       ? "This partner type doesn't have a product catalog in the package system yet. It'll show up here once that's built."
                       : "No packages match the current filters."}
@@ -306,9 +390,22 @@ export default function PackagesPage() {
                   const booked = Number(pkg.booked ?? 0)
                   const fillPercent = capacity > 0 ? Math.min(Math.round((booked / capacity) * 100), 100) : 0
                   const partnerLabel = (pkg.operatorPartnerType || "tour-operator").replaceAll("-", " ")
+                  const isDraft = (pkg.status || "draft") === "draft"
+                  const isSelected = selectedIds.has(String(pkg.id))
 
                   return (
                     <tr key={String(pkg.id)} className="cursor-pointer transition-colors hover:bg-[#f7faf9]" onClick={() => window.location.assign(`/dashboard/packages/${pkg.id}`)}>
+                      <td className="px-5 py-4" onClick={(event) => event.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          aria-label={isDraft ? `Select ${pkg.title || "package"}` : "Only draft packages can be bulk-deleted"}
+                          title={isDraft ? undefined : "Only draft packages can be bulk-deleted"}
+                          checked={isSelected}
+                          disabled={!isDraft}
+                          onChange={() => toggleSelectOne(String(pkg.id))}
+                          className="size-4 accent-[#0d7d5f] disabled:opacity-30"
+                        />
+                      </td>
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           <span className="grid size-10 place-items-center rounded-full bg-[#eaf9f3] text-[#0d7d5f]"><PackageIcon className="size-4" /></span>
@@ -345,6 +442,27 @@ export default function PackagesPage() {
           <PaginationBar page={data.page} totalPages={data.totalPages} total={data.total} limit={data.limit} onPageChange={setPage} isFetching={isFetching} />
         )}
       </section>
+
+      {confirmingBulkDelete && (
+        <div role="dialog" aria-modal="true" aria-label="Confirm bulk delete" className="fixed inset-0 z-50 flex items-center justify-center bg-[#17201c]/45 p-3">
+          <div className="w-full max-w-md bg-white p-6 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#fff0ee] text-[#a43229]"><TriangleAlert className="size-5" /></span>
+              <div>
+                <h2 className="font-brand text-lg font-bold text-[#17201c]">Delete {selectedCount} draft package{selectedCount === 1 ? "" : "s"}?</h2>
+                <p className="mt-2 text-sm leading-6 text-[#52605a]">This cannot be undone. Only drafts can be bulk-deleted this way, so none of these have any bookings against them.</p>
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end gap-3">
+              <button type="button" disabled={bulkDeleting} onClick={() => setConfirmingBulkDelete(false)} className="h-11 px-4 text-sm font-bold text-[#52605a] disabled:opacity-50">Cancel</button>
+              <button type="button" disabled={bulkDeleting} onClick={() => void confirmBulkDelete()} className="inline-flex h-11 items-center gap-2 bg-[#a43229] px-4 text-sm font-bold text-white hover:bg-[#8c2a22] disabled:opacity-50">
+                {bulkDeleting ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+                {bulkDeleting ? "Deleting..." : `Delete ${selectedCount}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   )
 }
