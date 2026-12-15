@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  ExternalLink,
   Eye,
   FileText,
   PencilLine,
@@ -1019,6 +1020,17 @@ export default function OperatorPoliciesPage() {
                     <Eye className="size-4" />
                     Preview
                   </button>
+                  {policy.status === "published" && (
+                    <a
+                      href={`${(process.env.NEXT_PUBLIC_WEBSITE_URL || "https://www.ufitgo.ng").replace(/\/$/, "")}${policy.ownerType === "platform" ? "/policies/marketplace" : `/policies/operators/${policy.id}`}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-9 items-center gap-2 border border-[#d3dad7] px-3 text-sm font-bold text-[#52605a]"
+                    >
+                      <ExternalLink className="size-4" />
+                      View public page
+                    </a>
+                  )}
                   <button
                     type="button"
                     onClick={() => useAsTemplate(policy)}
