@@ -144,6 +144,7 @@ export default function PackageDetailPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [statusSaving, setStatusSaving] = useState(false)
+  const [submitForReviewSaving, setSubmitForReviewSaving] = useState(false)
   const [reviewSaving, setReviewSaving] = useState(false)
   const [reviewReason, setReviewReason] = useState("")
   const [reviewPolicy, setReviewPolicy] = useState<{ id: string; title: string; content: string; status: string } | null>(null)
@@ -216,6 +217,25 @@ export default function PackageDetailPage() {
     const totalRevenue = bookings.reduce((sum, b) => sum + Number(b.paymentBreakdown?.totalPaid ?? b.totalPaid ?? b.amountPaid ?? 0), 0)
     return { totalBookings: bookings.length, totalPilgrims, totalRevenue }
   }, [bookings])
+
+  async function submitForReview() {
+    if (!pkg) return
+    if (!window.confirm("Submit this draft for publication review now?")) return
+    setSubmitForReviewSaving(true)
+    try {
+      const response = await fetch(`/api/admin/operator-auth/packages/${id}/submit-review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      })
+      const payload = await response.json()
+      if (!response.ok) throw new Error(payload?.details?.message || payload?.message || "Unable to submit this package for review")
+      await load()
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Failed to submit package for review.")
+    } finally {
+      setSubmitForReviewSaving(false)
+    }
+  }
 
   async function toggleStatus() {
     if (!pkg) return
@@ -366,6 +386,10 @@ export default function PackageDetailPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Link href={`/dashboard/packages/${id}/edit`} className="inline-flex items-center gap-2 rounded-lg border border-[#d9dfdc] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">Edit package</Link>
+          {!isActive && pkg.reviewStatus !== "pending" && <button type="button" onClick={() => void submitForReview()} disabled={submitForReviewSaving} className="inline-flex items-center gap-2 rounded-lg bg-[#0d7d5f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0b6b51] disabled:opacity-50">
+            {submitForReviewSaving ? <Loader2 className="size-4 animate-spin" /> : null}
+            Submit for review
+          </button>}
           <button type="button" onClick={() => void toggleStatus()} disabled={statusSaving || pkg.reviewStatus === "pending" || (!isActive && !["approved", "legacy"].includes(pkg.reviewStatus || ""))} className="inline-flex items-center gap-2 rounded-lg border border-[#d9dfdc] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0] disabled:opacity-50">
             {statusSaving ? <Loader2 className="size-4 animate-spin" /> : null}
             {isActive ? "Deactivate" : "Activate"}

@@ -135,7 +135,7 @@ async function fetchPackages(params: { search: string; status: string; collectio
 export default function PackagesPage() {
   const [search, setSearch] = useState("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
-  const [statusFilter, setStatusFilter] = useState("active")
+  const [statusFilter, setStatusFilter] = useState("all")
   const [collectionFilter, setCollectionFilter] = useState("all")
   const [partnerFilter, setPartnerFilter] = useState<(typeof partnerTypeOptions)[number]["value"]>("all")
   const [page, setPage] = useState(1)
