@@ -2,8 +2,8 @@
 
 import Link from "next/link"
 import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
-import { ArrowLeft, Loader2, Save, UserPlus } from "lucide-react"
+import { useRouter, useSearchParams } from "next/navigation"
+import { ArrowLeft, ArrowRight, Check, Loader2, Save, UserPlus } from "lucide-react"
 import { DraftDocuments } from "./draft-documents"
 import { DraftSettlement } from "./draft-settlement"
 import { OnboardingAddress, OnboardingInput, OnboardingPhone, SearchableSelect, onboardingInputClass, onboardingLabelClass } from "@/components/admin/onboarding-controls"
@@ -111,12 +111,30 @@ function textValue(value: unknown) {
 
 export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const isEdit = Boolean(operatorId)
+  // Draft mode gets its own Bank account / Documents steps (they only work once a draft exists);
+  // edit mode keeps its existing 3-field-group shape and single final save, just reorganised into
+  // tabs for the same "avoid scrolling through everything at once" reason.
+  const steps = isEdit
+    ? ["Business profile", "Contact details", "Partner details"]
+    : ["Business profile", "Contact details", "Partner details", "Bank account", "Documents"]
+  const lastStep = steps.length - 1
+
   const [form, setForm] = useState<PartnerFormState>(initialForm)
   const [loading, setLoading] = useState(isEdit || Boolean(draftId))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const [version, setVersion] = useState<number | null>(null)
+  // Tracks the draft once one exists for this session — starts as the draftId prop (continuing an
+  // existing draft) but is set the moment a brand-new draft is first saved, so every later step
+  // (including Bank/Documents, which need a real draft id) keeps working without a page reload.
+  const [activeDraftId, setActiveDraftId] = useState(draftId)
+  const [step, setStep] = useState(() => {
+    const requested = Number(searchParams.get("step"))
+    return Number.isInteger(requested) && requested >= 0 && requested <= lastStep ? requested : 0
+  })
+  const [maxStepReached, setMaxStepReached] = useState(step)
 
   useEffect(() => {
     if (draftId) {
@@ -190,29 +208,52 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
   const today = new Date()
   const todayDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
 
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+  // Moves to a step that has already been reached without re-saving — lets an admin freely
+  // review an earlier tab without re-triggering a draft save (each step already saved itself on
+  // the way forward).
+  const goToStep = (target: number) => {
+    if (target > maxStepReached) return
+    setStep(target)
+    if (activeDraftId) router.replace(`/dashboard/operators/drafts/${activeDraftId}?step=${target}`, { scroll: false })
+  }
+
+  // Draft mode's "Save & Continue": persists the current step's fields, then advances. The very
+  // first call (no draft yet) creates one and switches the URL from /create to /drafts/{id} so a
+  // refresh resumes the same draft — the step is carried via ?step= since that navigation remounts
+  // the page.
+  const saveDraftAndAdvance = async (nextStep: number) => {
     setError("")
-    if (!isEdit) {
-      setSaving(true)
-      try {
-        const { directorNin, ...draft } = form
-        const response = await fetch(draftId ? `/api/admin/operator-onboarding-drafts/${encodeURIComponent(draftId)}` : "/api/admin/operator-onboarding-drafts", {
-          method: draftId ? "PUT" : "POST",
+    setSaving(true)
+    try {
+      const { directorNin, ...draft } = form
+      const response = await fetch(
+        activeDraftId ? `/api/admin/operator-onboarding-drafts/${encodeURIComponent(activeDraftId)}` : "/api/admin/operator-onboarding-drafts",
+        {
+          method: activeDraftId ? "PUT" : "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(draftId ? { version, draft } : { draft }),
-        })
-        const result = await response.json()
-        if (!response.ok) throw new Error(result?.message || "Unable to save draft")
-        router.push("/dashboard/operators/drafts")
-        router.refresh()
-      } catch (requestError) {
-        setError(requestError instanceof Error ? requestError.message : "Unable to save draft.")
-      } finally {
-        setSaving(false)
+          body: JSON.stringify(activeDraftId ? { version, draft } : { draft }),
+        },
+      )
+      const result = await response.json()
+      if (!response.ok) throw new Error(result?.message || "Unable to save draft")
+      setVersion(typeof result.version === "number" ? result.version : version)
+      setMaxStepReached((current) => Math.max(current, nextStep))
+      if (!activeDraftId && result?.id) {
+        setActiveDraftId(result.id)
+        router.replace(`/dashboard/operators/drafts/${result.id}?step=${nextStep}`)
+      } else if (activeDraftId) {
+        router.replace(`/dashboard/operators/drafts/${activeDraftId}?step=${nextStep}`, { scroll: false })
       }
-      return
+      setStep(nextStep)
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Unable to save draft.")
+    } finally {
+      setSaving(false)
     }
+  }
+
+  const editSubmit = async () => {
+    setError("")
     if (!form.companyName.trim() || !form.email.trim() || !form.phone.trim()) {
       setError("Company name, email, and phone are required.")
       return
@@ -231,11 +272,9 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
     delete payload.email
     for (const key of ["businessType", "serviceTypes", "directorFirstName", "directorLastName", "contactPersonName",
       "licenceRelationship", "principalName", "principalLicence", "nahconLicenceExpiry", "principalLicenceExpiry"]) delete payload[key]
-    if (isEdit) {
-      payload.address = form.officeAddress
-      payload.nahconId = form.nahconLicense
-      delete payload.nahconLicense
-    }
+    payload.address = form.officeAddress
+    payload.nahconId = form.nahconLicense
+    delete payload.nahconLicense
 
     setSaving(true)
     try {
@@ -245,7 +284,7 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
         body: JSON.stringify(payload),
       })
       const result = await response.json().catch(() => null)
-      if (!response.ok) throw new Error(result?.message || `Unable to ${isEdit ? "update" : "add"} partner`)
+      if (!response.ok) throw new Error(result?.message || "Unable to update partner")
       const savedId = operatorId || result?.operator?.id || result?.data?.id
       router.push(savedId ? `/dashboard/operators/${savedId}` : "/dashboard/operators")
       router.refresh()
@@ -256,6 +295,24 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
     }
   }
 
+  const handlePrimaryAction = () => {
+    if (isEdit) {
+      if (step < lastStep) { setMaxStepReached((current) => Math.max(current, step + 1)); setStep(step + 1); return }
+      void editSubmit()
+      return
+    }
+    if (step <= 2) { void saveDraftAndAdvance(step + 1); return }
+    if (step === 3) { setMaxStepReached((current) => Math.max(current, 4)); setStep(4); return }
+    // Final step (Documents): nothing left to save at the top-level form, just leave the draft
+    // list where it already was before this redesign.
+    router.push("/dashboard/operators/drafts")
+  }
+
+  const primaryLabel = isEdit
+    ? (step < lastStep ? "Continue" : (saving ? "Saving…" : "Save changes"))
+    : (step <= 2 ? (saving ? "Saving…" : "Save & Continue") : step === 3 ? "Continue" : "Finish")
+  const primaryDisabled = saving || (!isEdit && Boolean(activeDraftId) && version === null && step > 0)
+
   if (loading) {
     return <main className="p-5 sm:p-8"><div className="flex items-center justify-center gap-3 rounded-xl border border-[#dbe2de] bg-white p-10 text-sm text-[#68716d]"><Loader2 className="size-5 animate-spin text-[#07845f]" /> Loading partner information…</div></main>
   }
@@ -265,13 +322,32 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex items-start gap-4">
           <Link href={isEdit ? `/dashboard/operators/${operatorId}` : "/dashboard/operators"} className="mt-1 inline-flex size-10 items-center justify-center rounded-lg border border-[#d9dfdc] bg-white text-[#35443e] hover:bg-[#edf3f0]"><ArrowLeft className="size-4" /></Link>
-          <div><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#07845f]">Partner management</p><h1 className="mt-2 font-brand text-3xl font-bold text-[#17201c]">{isEdit ? "Edit partner" : draftId ? "Continue partner draft" : "New partner draft"}</h1><p className="mt-2 text-sm text-[#68716d]">{isEdit ? "Update the partner profile and owner contact details." : "Save incomplete details and return later. This does not create an account or submit the application."}</p></div>
+          <div><p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#07845f]">Partner management</p><h1 className="mt-2 font-brand text-3xl font-bold text-[#17201c]">{isEdit ? "Edit partner" : activeDraftId ? "Continue partner draft" : "New partner draft"}</h1><p className="mt-2 text-sm text-[#68716d]">{isEdit ? "Update the partner profile and owner contact details." : "Each step saves on its own — come back any time and pick up where you left off."}</p></div>
         </div>
       </header>
 
-      <form onSubmit={submit} noValidate={!isEdit} className="space-y-6">
+      <nav aria-label="Onboarding steps" className="flex flex-wrap gap-2">
+        {steps.map((label, index) => {
+          const reached = index <= maxStepReached
+          const active = index === step
+          return (
+            <button key={label} type="button" disabled={!reached} onClick={() => goToStep(index)}
+              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition ${
+                active ? "border-[#07845f] bg-[#07845f] text-white"
+                  : reached ? "border-[#07845f]/40 bg-white text-[#07845f] hover:bg-[#edf3f0]"
+                    : "border-[#dbe2de] bg-[#f4f6f5] text-[#9aa39f] cursor-not-allowed"
+              }`}>
+              {index < maxStepReached ? <Check className="size-3.5" /> : <span className="flex size-4 items-center justify-center rounded-full border border-current text-[10px]">{index + 1}</span>}
+              {label}
+            </button>
+          )
+        })}
+      </nav>
+
+      <div className="space-y-6">
         {error && <div className="rounded-lg border border-[#f4d0ca] bg-[#fff0ee] px-4 py-3 text-sm text-[#a43229]">{error}</div>}
-        <section className="rounded-xl border border-[#dbe2de] bg-white p-5 sm:p-6"><h2 className="font-brand text-xl font-bold text-[#17201c]">Business profile</h2><div className="mt-5 grid gap-4 md:grid-cols-2">
+
+        {step === 0 && <section className="rounded-xl border border-[#dbe2de] bg-white p-5 sm:p-6"><h2 className="font-brand text-xl font-bold text-[#17201c]">Business profile</h2><div className="mt-5 grid gap-4 md:grid-cols-2">
           <div className="md:col-span-2"><SearchableSelect label="Partner type *" value={form.partnerType} onChange={(value) => updateField("partnerType", value)} options={partnerTypes} /></div>
           <SearchableSelect label="Country of Operation *" value={form.country}
             onChange={(country) => setForm((current) => ({ ...current, country, state: "" }))}
@@ -294,9 +370,9 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
           {isGuide ? <OnboardingInput label="Base City / State *" value={form.officeAddress} maxLength={200} onChange={(event) => updateField("officeAddress", event.target.value)} /> :
             <OnboardingAddress value={form.officeAddress} country={form.country} region={form.state} onChange={(value) => updateField("officeAddress", value)} />}
           {isEdit && <label className={`${labelClass} md:col-span-2`}>Business description<textarea value={form.description} onChange={(event) => updateField("description", event.target.value)} className="mt-1.5 min-h-28 w-full rounded-lg border border-[#d3dad7] bg-white p-3 text-sm text-[#17201c] outline-none transition focus:border-[#07845f]" /></label>}
-        </div></section>
+        </div></section>}
 
-        <section className="rounded-xl border border-[#dbe2de] bg-white p-5 sm:p-6"><h2 className="font-brand text-xl font-bold text-[#17201c]">Account and primary contact</h2><div className="mt-5 grid gap-4 md:grid-cols-2">
+        {step === 1 && <section className="rounded-xl border border-[#dbe2de] bg-white p-5 sm:p-6"><h2 className="font-brand text-xl font-bold text-[#17201c]">Account and primary contact</h2><div className="mt-5 grid gap-4 md:grid-cols-2">
           <OnboardingInput label="Account email *" type="email" value={form.email} disabled={isEdit}
             onChange={(event) => updateField("email", event.target.value)} required={isEdit} />
           {isEdit && <p className="md:col-span-2 -mt-3 text-xs text-[#68716d]">Only a Super Admin can change an operator&apos;s login email, from the organisation lifecycle actions below.</p>}
@@ -318,9 +394,9 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
           </div>}
           {isEdit && <OnboardingPhone label="Contact Person WhatsApp" country={form.country} value={form.directorWhatsApp} onChange={(value) => updateField("directorWhatsApp", value)} />}
           {isEdit && <label className={`${labelClass} md:col-span-2`}>Director NIN<input value={form.directorNin} onChange={(event) => updateField("directorNin", event.target.value)} className={inputClass} /></label>}
-        </div></section>
+        </div></section>}
 
-        <section className="rounded-xl border border-[#dbe2de] bg-white p-5 sm:p-6"><h2 className="font-brand text-xl font-bold text-[#17201c]">Partner-specific details</h2><div className="mt-5 grid gap-4 md:grid-cols-2">
+        {step === 2 && <section className="rounded-xl border border-[#dbe2de] bg-white p-5 sm:p-6"><h2 className="font-brand text-xl font-bold text-[#17201c]">Partner-specific details</h2><div className="mt-5 grid gap-4 md:grid-cols-2">
           {form.partnerType === "tour-operator" && <>
             {!isEdit && <fieldset className="md:col-span-2"><legend className={labelClass}>Service type (select all that apply)</legend>
               <div className="mt-2 flex gap-5">{["hajj", "umrah"].map((service) => <label key={service} className="flex items-center gap-2 text-sm">
@@ -368,39 +444,51 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
           {form.partnerType === "exchange-agent" && (
             <>
               <label className={labelClass}>
-                CBN BDC licence number
-                <input value={form.bdcLicense} onChange={(event) => updateField("bdcLicense", event.target.value)} placeholder="e.g., CBN/BDC/2024/091" className={inputClass} />
+                CBN BDC licence number <input value={form.bdcLicense} onChange={(event) => updateField("bdcLicense", event.target.value)} placeholder="e.g., CBN/BDC/2024/091" className={inputClass} />
               </label>
               <SearchableSelect label="Departure airport proximity" value={form.airport_proximity} onChange={(value) => updateField("airport_proximity", value)}
                 options={optionsFor(["MMIA Lagos", "NAIA Abuja", "MAKIA Kano", "PHIA Port Harcourt"])} />
               <label className={labelClass}>
-                Supported currencies (comma-separated)
-                <input value={form.supported_currencies} onChange={(event) => updateField("supported_currencies", event.target.value)} placeholder="USD, SAR, GBP" className={inputClass} />
+                Supported currencies (comma-separated) <input value={form.supported_currencies} onChange={(event) => updateField("supported_currencies", event.target.value)} placeholder="USD, SAR, GBP" className={inputClass} />
               </label>
               <SearchableSelect label="Stock availability status" value={form.stock_status} onChange={(value) => updateField("stock_status", value)}
                 options={optionsFor(["In Stock", "Limited Stock", "Pre-Order Only"])} />
               <SearchableSelect label="Location tier" value={form.location_tier} onChange={(value) => updateField("location_tier", value)}
                 options={[{ value: "A", label: "Tier A (Inside / Immediate Airport Corridor)" }, { value: "B", label: "Tier B (Major Commercial Hub)" }, { value: "C", label: "Tier C (City Branch)" }]} />
               <label className={`${labelClass} md:col-span-2`}>
-                Google Maps directions URL
-                <input value={form.google_maps_url} onChange={(event) => updateField("google_maps_url", event.target.value)} placeholder="https://maps.google.com/?q=..." className={inputClass} />
+                Google Maps directions URL <input value={form.google_maps_url} onChange={(event) => updateField("google_maps_url", event.target.value)} placeholder="https://maps.google.com/?q=..." className={inputClass} />
               </label>
-              <label className="flex items-center gap-2.5 text-sm font-bold text-[#32443d]">
+              <label className="flex items-center gap-2.5 text-sm font-bold text-[#32443d]"> 
                 <input type="checkbox" checked={form.cbn_license_verified} onChange={(event) => updateField("cbn_license_verified", event.target.checked)} className="size-4 accent-[#07845f]" />
                 CBN licence verified (show in Travel FX Directory)
               </label>
-              <label className="flex items-center gap-2.5 text-sm font-bold text-[#32443d]">
+              <label className="flex items-center gap-2.5 text-sm font-bold text-[#32443d]"> 
                 <input type="checkbox" checked={form.is_premium_partner} onChange={(event) => updateField("is_premium_partner", event.target.checked)} className="size-4 accent-[#07845f]" />
                 Premium Partner placement (pinned at top of FX results)
               </label>
             </>
           )}
-        </div></section>
+        </div></section>}
 
-        <div className="flex flex-wrap justify-end gap-3"><Link href={isEdit ? `/dashboard/operators/${operatorId}` : "/dashboard/operators/drafts"} className="rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">Cancel</Link><button disabled={saving || (!isEdit && Boolean(draftId) && version === null)} type="submit" className="inline-flex items-center gap-2 rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{saving ? <Loader2 className="size-4 animate-spin" /> : isEdit ? <Save className="size-4" /> : <UserPlus className="size-4" />}{saving ? "Saving…" : isEdit ? "Save changes" : "Save draft"}</button></div>
-      </form>
-      {draftId && version !== null && <DraftDocuments draftId={draftId} licenceRelationship={isNigerianTour ? form.licenceRelationship : ""} principalName={form.principalName} />}
-      {draftId && version !== null && <DraftSettlement draftId={draftId} />}
+        {!isEdit && step === 3 && activeDraftId && version !== null && <DraftSettlement draftId={activeDraftId} />}
+        {!isEdit && step === 4 && activeDraftId && version !== null && (
+          <DraftDocuments draftId={activeDraftId} licenceRelationship={isNigerianTour ? form.licenceRelationship : ""} principalName={form.principalName} />
+        )}
+
+        <div className="flex flex-wrap justify-between gap-3">
+          <button type="button" disabled={step === 0 || saving} onClick={() => goToStep(step - 1)}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0] disabled:opacity-40">
+            <ArrowLeft className="size-4" /> Back
+          </button>
+          <div className="flex flex-wrap gap-3">
+            <Link href={isEdit ? `/dashboard/operators/${operatorId}` : "/dashboard/operators/drafts"} className="rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">Cancel</Link>
+            <button disabled={primaryDisabled} type="button" onClick={handlePrimaryAction} className="inline-flex items-center gap-2 rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
+              {saving ? <Loader2 className="size-4 animate-spin" /> : isEdit && step === lastStep ? <Save className="size-4" /> : !isEdit && step <= 2 ? <UserPlus className="size-4" /> : <ArrowRight className="size-4" />}
+              {primaryLabel}
+            </button>
+          </div>
+        </div>
+      </div>
     </main>
   )
 }
