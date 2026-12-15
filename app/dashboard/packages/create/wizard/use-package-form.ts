@@ -146,6 +146,7 @@ export function usePackageForm() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [originalStatus, setOriginalStatus] = useState<string | null>(null);
 
   useEffect(() => {
     // Only approved, active operators can be assigned a package — one still awaiting
@@ -263,6 +264,7 @@ export function usePackageForm() {
             groupDiscountThreshold: pkg?.groupDiscountThreshold ? String(pkg.groupDiscountThreshold) : "",
             groupDiscountPercentage: pkg?.groupDiscountPercentage ? String(pkg.groupDiscountPercentage) : "",
           });
+          setOriginalStatus(pkg?.status || "draft");
         })
         .catch(() => setError("Unable to load package for editing"));
     }
@@ -535,13 +537,18 @@ export function usePackageForm() {
     } else if (form.price) {
       editPrice = packagePrice;
     }
+    // Publication status (draft/active/inactive) is a dedicated, validated action on the backend
+    // (it checks review/settlement state before activating) and is rejected if bundled into the
+    // general edit — so it's saved separately via the status endpoint below, never in this body.
+    const { status: _omittedStatus, ...editBodyWithoutStatus } = Object.fromEntries(body.entries());
+    const statusChanged = isEdit && originalStatus !== null && form.status !== originalStatus;
     try {
       const response = isEdit
         ? await fetch(`/api/admin/operator-auth/packages/${editId}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              ...Object.fromEntries(body.entries()),
+              ...editBodyWithoutStatus,
               accommodationDetails: hotels,
               price: editPrice,
               duration: form.duration ? Number(form.duration) : null,
@@ -561,6 +568,19 @@ export function usePackageForm() {
         : await fetch(`/api/admin/operator-auth/packages/for-operator/${operatorId}`, { method: "POST", body });
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.details?.message || payload?.message || "Unable to create package");
+      if (statusChanged) {
+        const statusResponse = await fetch(`/api/admin/operator-auth/packages/${editId}/status`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: form.status }),
+        });
+        if (!statusResponse.ok) {
+          const statusPayload = await statusResponse.json().catch(() => null);
+          throw new Error(
+            `The rest of the package was saved. ${statusPayload?.details?.message || statusPayload?.message || "Unable to change the package status."}`,
+          );
+        }
+      }
       window.location.assign("/dashboard/packages");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Unable to create package");
