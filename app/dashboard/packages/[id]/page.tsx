@@ -430,15 +430,24 @@ export default function PackageDetailPage() {
         </dl>
         {pkg.accommodationDetails?.map((hotel, index) => <p key={index} className="mt-3 text-sm">{hotel.city}: {hotel.status === "confirmed" ? hotel.hotelName : "Not confirmed"} {hotel.expectedStandard && `(${hotel.expectedStandard}, expected)`} {hotel.nights && `— ${hotel.nights} nights`} {hotel.roomSharing && `; ${hotel.roomSharing}`} {hotel.substitution && `; ${hotel.substitution}`}</p>)}
         <div className="mt-4 rounded-lg border border-[#d9dfdc] bg-white p-4">
-          <h3 className="font-bold">Assigned policy: {reviewPolicy?.title || "Loading"}</h3>
-          {reviewPolicyError ? <p className="mt-2 text-sm text-[#b2382f]">{reviewPolicyError} Return the package for changes or retry.</p> :
-            <p className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap text-sm">{reviewPolicy?.content || "Loading policy..."}</p>}
+          {pkg.operatorPolicyVersionId ? (
+            <>
+              <h3 className="font-bold">Assigned policy: {reviewPolicy?.title || "Loading"}</h3>
+              {reviewPolicyError ? <p className="mt-2 text-sm text-[#b2382f]">{reviewPolicyError} Return the package for changes or retry.</p> :
+                <p className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap text-sm">{reviewPolicy?.content || "Loading policy..."}</p>}
+            </>
+          ) : (
+            <>
+              <h3 className="font-bold">Cancellation policy</h3>
+              <p className="mt-2 text-sm text-[#68716d]">No operator-specific policy is assigned to this package. UfitGo&apos;s platform-wide cancellation policy applies by default.</p>
+            </>
+          )}
         </div>
         <label className="mt-4 block text-sm font-bold">Reason if returning for changes
           <textarea value={reviewReason} maxLength={2000} onChange={(event) => setReviewReason(event.target.value)} className="mt-2 block w-full rounded-lg border border-[#d9dfdc] p-3" />
         </label>
         <div className="mt-4 flex gap-3">
-          <button type="button" disabled={reviewSaving || !reviewPolicy} onClick={() => void decideReview("approve")} className="rounded-lg bg-[#0d7d5f] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Approve and publish</button>
+          <button type="button" disabled={reviewSaving || (Boolean(pkg.operatorPolicyVersionId) && !reviewPolicy)} onClick={() => void decideReview("approve")} className="rounded-lg bg-[#0d7d5f] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Approve and publish</button>
           <button type="button" disabled={reviewSaving || !reviewReason.trim()} onClick={() => void decideReview("reject")} className="rounded-lg border border-[#b2382f] px-4 py-2 text-sm font-bold text-[#b2382f] disabled:opacity-50">Return for changes</button>
         </div>
       </section>}
