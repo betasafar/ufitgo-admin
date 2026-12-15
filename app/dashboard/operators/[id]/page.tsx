@@ -40,6 +40,7 @@ import { OperatorReviewsAdminPanel } from "@/components/calls/operator-reviews-a
 import { OperatorDocumentContacts } from "@/components/operators/operator-document-contacts"
 import { OperatorLifecycleActions } from "@/components/operators/operator-lifecycle-actions"
 import { OperatorEmailChangeAction } from "@/components/operators/operator-email-change-action"
+import { OperatorTeamPanel } from "@/components/operators/operator-team-panel"
 import { DocumentPreview } from "@/components/ui/document-preview"
 
 type PackageRecord = {
@@ -713,6 +714,7 @@ export default function OperatorDetailPage() {
     { id: "compliance", label: "Compliance", icon: ShieldCheck },
     { id: "packages", label: "Packages", icon: BriefcaseBusiness },
     { id: "owner", label: "Owner", icon: UserRound },
+    { id: "team", label: "Team & access", icon: Users },
     { id: "media", label: "Video showcase", icon: Video },
     { id: "reviews", label: "Pilgrim feedback", icon: Star },
   ]
@@ -1629,6 +1631,10 @@ export default function OperatorDetailPage() {
             </div>
           )}
         </section>
+      )}
+
+      {activeTab === "team" && (
+        <OperatorTeamPanel operatorId={String(operatorId)} companyName={operator.companyName || ""} />
       )}
 
       {activeTab === "media" && (
