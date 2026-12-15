@@ -188,6 +188,13 @@ export default function OperatorPoliciesPage() {
   } | null>(null);
   const [correcting, setCorrecting] = useState(false);
   const [publishingDraft, setPublishingDraft] = useState(false);
+  const [outOfBandApproval, setOutOfBandApproval] = useState<{
+    signatoryName: string;
+    authorityConfirmed: boolean;
+    legalAcknowledged: boolean;
+    evidenceNote: string;
+  } | null>(null);
+  const [recordingApproval, setRecordingApproval] = useState(false);
   const [sharing, setSharing] = useState<{
     draft: PolicyDraft;
     accessScope: "restricted" | "operator_organisation";
@@ -558,6 +565,47 @@ export default function OperatorPoliciesPage() {
       setMessage(error instanceof Error ? error.message : "Unable to publish approved policy");
     } finally {
       setPublishingDraft(false);
+    }
+  }
+
+  async function recordOutOfBandApproval() {
+    if (!sharing || !outOfBandApproval) return;
+    if (!outOfBandApproval.signatoryName.trim()) {
+      setMessage("Enter the registered business owner's exact legal name.");
+      return;
+    }
+    if (!outOfBandApproval.authorityConfirmed || !outOfBandApproval.legalAcknowledged) {
+      setMessage("Both acknowledgements are required to record this approval.");
+      return;
+    }
+    if (outOfBandApproval.evidenceNote.trim().length < 20) {
+      setMessage("Describe how and where the operator confirmed approval (at least 20 characters).");
+      return;
+    }
+    if (!window.confirm("Record this approval on the operator's behalf? This should only be used when the registered business owner confirmed approval through another channel (e.g. WhatsApp, email, phone).")) return;
+    setRecordingApproval(true);
+    try {
+      const response = await fetch(`/api/admin/operator-policy-drafts/${sharing.draft.id}/approve-out-of-band`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedRevision: sharing.draft.revision,
+          signatoryName: outOfBandApproval.signatoryName.trim(),
+          authorityConfirmed: outOfBandApproval.authorityConfirmed,
+          legalAcknowledged: outOfBandApproval.legalAcknowledged,
+          evidenceNote: outOfBandApproval.evidenceNote.trim(),
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.message || "Unable to record out-of-band approval");
+      setOutOfBandApproval(null);
+      setMessage("Out-of-band approval recorded. The policy is ready to publish.");
+      await openSharing(sharing.draft);
+      await loadData();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to record out-of-band approval");
+    } finally {
+      setRecordingApproval(false);
     }
   }
 
@@ -1140,6 +1188,7 @@ export default function OperatorPoliciesPage() {
                 <div className={`mt-2 p-3 text-sm ${approvalStatusCopy(sharing.draft.status).className}`}><strong>{approvalStatusCopy(sharing.draft.status).title}</strong><span className="block pt-1">{sharing.approvals[0] && sharing.draft.status === "operator_approved" ? `Approved by ${sharing.approvals[0].signatoryName}, ${sharing.approvals[0].signatoryRole} · Revision ${sharing.approvals[0].revision}` : approvalStatusCopy(sharing.draft.status).detail}</span></div>
                 {unresolvedPolicyPlaceholders(sharing.draft).length > 0 && <div className="mt-3 border-l-4 border-[#b06a00] bg-[#fff7df] px-3 py-2 text-sm leading-6 text-[#5f4100]"><strong>Complete required details before publishing.</strong><span className="block">Unresolved: {unresolvedPolicyPlaceholders(sharing.draft).join(", ")}</span></div>}
                 {sharing.draft.status === "operator_approved" && <button type="button" disabled={publishingDraft || unresolvedPolicyPlaceholders(sharing.draft).length > 0} onClick={() => void publishApprovedDraft()} className="mt-3 inline-flex h-11 items-center bg-[#0d7d5f] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">{publishingDraft ? "Publishing..." : "Publish approved policy"}</button>}
+                {["draft", "shared", "operator_review"].includes(sharing.draft.status) && <button type="button" onClick={() => setOutOfBandApproval({ signatoryName: "", authorityConfirmed: false, legalAcknowledged: false, evidenceNote: "" })} className="mt-3 inline-flex h-11 items-center border border-[#0d7d5f] px-4 text-sm font-bold text-[#0d7d5f]">Record approval (out-of-band)</button>}
               </div>
               <div className="border-t border-[#dbe2de] pt-4">
                 <p className="text-sm font-semibold text-[#52605a]">Recent activity</p>
@@ -1148,6 +1197,66 @@ export default function OperatorPoliciesPage() {
               <button type="button" onClick={() => void requestChanges()} className="min-h-11 text-sm font-bold text-[#215b87] underline">Request changes from operator</button>
             </div>
           </section>
+        </div>
+      )}
+      {outOfBandApproval && sharing && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Record out-of-band approval"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#17201c]/45 p-3"
+        >
+          <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-y-auto bg-white shadow-2xl">
+            <header className="flex items-start justify-between gap-4 border-b border-[#dbe2de] px-5 py-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#07845f]">Revision {sharing.draft.revision}</p>
+                <h2 className="mt-1 font-brand text-xl font-bold text-[#17201c]">Record approval (out-of-band)</h2>
+                <p className="mt-2 text-sm leading-6 text-[#68716d]">Use this only when the registered business owner confirmed approval through another channel (WhatsApp, email, phone call) instead of the operator portal. This creates the same legal approval record the portal would, attributed to you.</p>
+              </div>
+              <button type="button" onClick={() => setOutOfBandApproval(null)} aria-label="Close" className="grid size-11 place-items-center text-[#52605a]"><X className="size-5" /></button>
+            </header>
+            <div className="space-y-4 px-5 py-5">
+              <label className="block text-sm font-bold text-[#35443e]">Signatory's legal name
+                <input
+                  value={outOfBandApproval.signatoryName}
+                  onChange={(event) => setOutOfBandApproval({ ...outOfBandApproval, signatoryName: event.target.value })}
+                  placeholder="Must match the registered business owner's exact name"
+                  className="mt-1.5 h-11 w-full border border-[#d3dad7] bg-[#f8faf9] px-3 font-normal outline-none focus:border-[#0d7d5f]"
+                />
+              </label>
+              <label className="flex items-start gap-2 text-sm leading-6">
+                <input
+                  type="checkbox"
+                  checked={outOfBandApproval.authorityConfirmed}
+                  onChange={(event) => setOutOfBandApproval({ ...outOfBandApproval, authorityConfirmed: event.target.checked })}
+                  className="mt-1"
+                />
+                <span>I confirmed this person has authority to approve policies on behalf of the operator.</span>
+              </label>
+              <label className="flex items-start gap-2 text-sm leading-6">
+                <input
+                  type="checkbox"
+                  checked={outOfBandApproval.legalAcknowledged}
+                  onChange={(event) => setOutOfBandApproval({ ...outOfBandApproval, legalAcknowledged: event.target.checked })}
+                  className="mt-1"
+                />
+                <span>The signatory acknowledged the current policy wording and agreed to be legally bound by it.</span>
+              </label>
+              <label className="block text-sm font-bold text-[#35443e]">Evidence note
+                <textarea
+                  value={outOfBandApproval.evidenceNote}
+                  maxLength={2000}
+                  onChange={(event) => setOutOfBandApproval({ ...outOfBandApproval, evidenceNote: event.target.value })}
+                  placeholder="Describe how and where the operator confirmed approval, e.g. WhatsApp message reference, call date/time and participants"
+                  className="mt-1.5 min-h-28 w-full border border-[#d3dad7] bg-[#f8faf9] p-3 font-normal outline-none focus:border-[#0d7d5f]"
+                />
+              </label>
+            </div>
+            <footer className="flex justify-end gap-3 border-t border-[#dbe2de] px-5 py-4">
+              <button type="button" onClick={() => setOutOfBandApproval(null)} className="h-11 px-4 text-sm font-bold text-[#52605a]">Cancel</button>
+              <button type="button" disabled={recordingApproval} onClick={() => void recordOutOfBandApproval()} className="h-11 bg-[#0d7d5f] px-4 text-sm font-bold text-white disabled:opacity-50">{recordingApproval ? "Recording..." : "Record approval"}</button>
+            </footer>
+          </div>
         </div>
       )}
       {correction && (
