@@ -252,6 +252,24 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
     }
   }
 
+  const finishDraft = async () => {
+    if (!activeDraftId) return
+    setError("")
+    setSaving(true)
+    try {
+      const response = await fetch(`/api/admin/operator-onboarding-drafts/${encodeURIComponent(activeDraftId)}/finish`, {
+        method: "POST",
+      })
+      const result = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(result?.message || "Unable to finish this draft")
+      router.push(`/dashboard/operators/onboarding/${result.operatorId}`)
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Unable to finish this draft.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const editSubmit = async () => {
     setError("")
     if (!form.companyName.trim() || !form.email.trim() || !form.phone.trim()) {
@@ -303,14 +321,12 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
     }
     if (step <= 2) { void saveDraftAndAdvance(step + 1); return }
     if (step === 3) { setMaxStepReached((current) => Math.max(current, 4)); setStep(4); return }
-    // Final step (Documents): nothing left to save at the top-level form, just leave the draft
-    // list where it already was before this redesign.
-    router.push("/dashboard/operators/drafts")
+    void finishDraft()
   }
 
   const primaryLabel = isEdit
     ? (step < lastStep ? "Continue" : (saving ? "Saving…" : "Save changes"))
-    : (step <= 2 ? (saving ? "Saving…" : "Save & Continue") : step === 3 ? "Continue" : "Finish")
+    : (step <= 2 ? (saving ? "Saving…" : "Save & Continue") : step === 3 ? "Continue" : (saving ? "Finishing…" : "Finish"))
   const primaryDisabled = saving || (!isEdit && Boolean(activeDraftId) && version === null && step > 0)
 
   if (loading) {
@@ -458,13 +474,13 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
               <label className={`${labelClass} md:col-span-2`}>
                 Google Maps directions URL <input value={form.google_maps_url} onChange={(event) => updateField("google_maps_url", event.target.value)} placeholder="https://maps.google.com/?q=..." className={inputClass} />
               </label>
-              <label className="flex items-center gap-2.5 text-sm font-bold text-[#32443d]"> 
+              <label className="flex items-center gap-2.5 text-sm font-bold text-[#32443d]">
                 <input type="checkbox" checked={form.cbn_license_verified} onChange={(event) => updateField("cbn_license_verified", event.target.checked)} className="size-4 accent-[#07845f]" />
-                CBN licence verified (show in Travel FX Directory)
+                <span>CBN licence verified (show in Travel FX Directory)</span>
               </label>
-              <label className="flex items-center gap-2.5 text-sm font-bold text-[#32443d]"> 
+              <label className="flex items-center gap-2.5 text-sm font-bold text-[#32443d]">
                 <input type="checkbox" checked={form.is_premium_partner} onChange={(event) => updateField("is_premium_partner", event.target.checked)} className="size-4 accent-[#07845f]" />
-                Premium Partner placement (pinned at top of FX results)
+                <span>Premium Partner placement (pinned at top of FX results)</span>
               </label>
             </>
           )}

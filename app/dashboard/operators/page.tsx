@@ -244,6 +244,20 @@ export default function OperatorsPage() {
     placeholderData: (previous) => previous,
   })
 
+  // Lightweight, separate from the operators list above: admin-created drafts live in their own
+  // table and aren't real operator accounts yet, so they can't be a status filter on that query -
+  // this only fetches the count, shown as its own tab that links out to the drafts list/page.
+  const { data: draftsData } = useQuery<{ total: number }>({
+    queryKey: ["operator-drafts-count"],
+    queryFn: async () => {
+      const response = await fetch("/api/admin/operator-onboarding-drafts", { cache: "no-store" })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(payload?.message || "Unable to load drafts")
+      return { total: Number(payload?.total ?? 0) }
+    },
+    staleTime: 30_000,
+  })
+
   const operators = data?.operators ?? []
   const partnerCounts = useMemo(() => {
     const counts: Record<string, number> = data?.partnerTypeCounts || {}
@@ -310,6 +324,13 @@ export default function OperatorsPage() {
               </button>
             )
           })}
+          <Link
+            href="/dashboard/operators/drafts"
+            className="relative flex items-center gap-2 whitespace-nowrap px-4 py-3 text-sm font-semibold text-[#68716d] transition hover:text-[#17201c]"
+          >
+            <span>Drafts</span>
+            <span className="rounded-full bg-[#edf3f0] px-1.5 py-0.5 text-[11px] font-bold text-[#4f5d58]">{draftsData?.total ?? 0}</span>
+          </Link>
         </nav>
       </div>
 
