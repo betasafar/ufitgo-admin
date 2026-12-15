@@ -28,6 +28,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Star,
+  Sparkles,
   Trash2,
   Users,
   UserRound,
@@ -1577,7 +1578,10 @@ export default function OperatorDetailPage() {
 
       {activeTab === "packages" && (
         <section className="rounded-2xl border border-[#dbe2de] bg-white p-6">
-          <h3 className="font-brand text-xl font-bold text-[#17201c]">Packages</h3>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="font-brand text-xl font-bold text-[#17201c]">Packages</h3>
+            <Link href={`/dashboard/packages/import?operatorId=${operatorId}`} className="inline-flex items-center gap-2 rounded-lg border border-[#cbd5d0] bg-white px-4 py-2 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]"><Sparkles className="size-4" /> Import packages with AI</Link>
+          </div>
           <div className="mt-6 overflow-hidden rounded-xl border border-[#edf1ef]">
             <table className="min-w-[720px] w-full text-left text-sm">
               <thead className="bg-[#f7f9f8] text-[10px] uppercase tracking-[0.12em] text-[#7b8580]">
