@@ -63,6 +63,26 @@ type CardState = ExtractedPackageCard & {
 
 type Operator = { id: string | number; companyName?: string; tradingName?: string; email?: string }
 
+// Persists the in-progress draft (operator, pasted text, and every card's current edits) across
+// an accidental refresh. Scoped to sessionStorage (per-tab, cleared once the tab closes) rather
+// than localStorage, since this is scratch work-in-progress, not something meant to persist
+// indefinitely across unrelated sessions.
+const DRAFT_STORAGE_KEY = "ufitgo-package-import-draft-v1"
+
+type StoredDraft = { operatorId: string; text: string; cards: CardState[] }
+
+function loadStoredDraft(): StoredDraft | null {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.cards)) return null
+    return parsed as StoredDraft
+  } catch {
+    return null
+  }
+}
+
 function toCardState(item: ExtractedPackageCard): CardState {
   return { ...item, duplicateAcknowledged: false, departureDate: "", returnDate: "", capacity: "", saving: null, saved: null, saveError: null }
 }
@@ -167,12 +187,21 @@ export default function ImportPackagesWithAiPage() {
   const [cards, setCards] = useState<CardState[]>([])
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [bulkRunning, setBulkRunning] = useState<"draft" | "publish" | null>(null)
+  const [hydrated, setHydrated] = useState(false)
   const { templates, loading: templatesLoading } = useSavedTemplates()
 
   useEffect(() => {
+    const stored = loadStoredDraft()
     const params = new URLSearchParams(window.location.search)
     const linkedOperatorId = params.get("operatorId")
-    if (linkedOperatorId) setOperatorId(linkedOperatorId)
+    if (stored && (stored.cards.length || stored.text.trim())) {
+      setCards(stored.cards)
+      setText(stored.text || "")
+      setOperatorId(stored.operatorId || linkedOperatorId || "")
+    } else if (linkedOperatorId) {
+      setOperatorId(linkedOperatorId)
+    }
+    setHydrated(true)
     fetch("/api/admin/operator-auth/operators?limit=100", { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json()
@@ -181,6 +210,18 @@ export default function ImportPackagesWithAiPage() {
       })
       .catch(() => setExtractError("Unable to load operators"))
   }, [])
+
+  // Keeps the draft in sync with sessionStorage so a refresh never loses extracted cards or the
+  // pasted text; cleared entirely once there is nothing left worth restoring.
+  useEffect(() => {
+    if (!hydrated) return
+    if (!cards.length && !text.trim()) {
+      sessionStorage.removeItem(DRAFT_STORAGE_KEY)
+      return
+    }
+    const draft: StoredDraft = { operatorId, text, cards }
+    sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft))
+  }, [hydrated, operatorId, text, cards])
 
   const selectedOperator = operators.find((operator) => String(operator.id) === operatorId)
   const matchedOperators = useMemo(() => {
@@ -223,6 +264,10 @@ export default function ImportPackagesWithAiPage() {
 
   const duplicateFlags = useMemo(() => cards.filter((card) => card.possibleDuplicateOf && !card.duplicateAcknowledged && !card.saved), [cards])
 
+  // A stable, visible "card #" matching each package's position among everything extracted so
+  // far, independent of which batch it is grouped under.
+  const cardIndex = useMemo(() => new Map(cards.map((card, index) => [card.tempId, index + 1])), [cards])
+
   async function extract() {
     if (!operatorId) { setExtractError("Choose an operator first."); return }
     if (!text.trim()) { setExtractError("Paste the operator's package text first."); return }
@@ -251,6 +296,7 @@ export default function ImportPackagesWithAiPage() {
     setText("")
     setExtractError("")
     setExpandedId(null)
+    sessionStorage.removeItem(DRAFT_STORAGE_KEY)
   }
 
   function updateCard(tempId: string, patch: Partial<CardState>) {
@@ -459,7 +505,9 @@ export default function ImportPackagesWithAiPage() {
                   <h2 className="font-brand text-lg font-bold text-[#17201c]">{batchLabel} <span className="text-sm font-normal text-[#68716d]">· {batchCards.length} package{batchCards.length === 1 ? "" : "s"}</span></h2>
                   <div className="space-y-2">
                     {batchCards.map((card) => (
-                      <article key={card.tempId} className="overflow-hidden rounded-xl border border-[#dbe2de] bg-white shadow-sm">
+                      <div key={card.tempId} className="relative">
+                        <span className="absolute -left-2 -top-2 z-10 grid size-6 place-items-center rounded-full bg-[#0d7d5f] text-xs font-bold text-white shadow">{cardIndex.get(card.tempId)}</span>
+                        <article className="overflow-hidden rounded-xl border border-[#dbe2de] bg-white shadow-sm">
                         {card.saved ? (
                           <div className="flex flex-wrap items-center justify-between gap-3 p-4">
                             <div className="flex items-center gap-2 text-sm font-semibold text-[#0c6b50]">
@@ -469,20 +517,23 @@ export default function ImportPackagesWithAiPage() {
                           </div>
                         ) : (
                           <>
-                            <button type="button" onClick={() => setExpandedId((current) => (current === card.tempId ? null : card.tempId))} className="flex w-full items-center justify-between gap-3 p-4 text-left">
-                              <div className="flex min-w-0 items-center gap-3">
-                                <span className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-bold uppercase ${tierBadgeClass(card.serviceLevel)}`}>{card.serviceLevel ? tierLabel(card.serviceLevel) : "No tier"}</span>
-                                <div className="min-w-0">
-                                  <p className="truncate font-bold text-[#17201c]">{card.title}</p>
-                                  <p className="truncate text-xs text-[#68716d]">Operator wrote &quot;{card.operatorPackageLabel}&quot;{!card.roomSharing?.trim() && " · Room occupancy not stated"}</p>
+                            <div className="flex w-full items-center gap-3 p-4">
+                              <button type="button" onClick={() => setExpandedId((current) => (current === card.tempId ? null : card.tempId))} className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left">
+                                <div className="flex min-w-0 items-center gap-3">
+                                  <span className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-bold uppercase ${tierBadgeClass(card.serviceLevel)}`}>{card.serviceLevel ? tierLabel(card.serviceLevel) : "No tier"}</span>
+                                  <div className="min-w-0">
+                                    <p className="truncate font-bold text-[#17201c]">{card.title}</p>
+                                    <p className="truncate text-xs text-[#68716d]">Operator wrote &quot;{card.operatorPackageLabel}&quot;{!card.roomSharing?.trim() && " · Room occupancy not stated"}</p>
+                                  </div>
                                 </div>
-                              </div>
-                              <div className="flex shrink-0 items-center gap-3">
-                                <span className="font-bold text-[#17201c]">{card.price ? `₦${card.price.toLocaleString()}` : "No price"}</span>
-                                <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase ${isReady(card) ? "bg-[#eaf9f3] text-[#0c6b50]" : "bg-[#fff7df] text-[#8a6500]"}`}>{isReady(card) ? "Ready" : "Check"}</span>
-                                <ChevronDown className={`size-4 text-[#68716d] transition-transform ${expandedId === card.tempId ? "rotate-180" : ""}`} />
-                              </div>
-                            </button>
+                                <div className="flex shrink-0 items-center gap-3">
+                                  <span className="font-bold text-[#17201c]">{card.price ? `₦${card.price.toLocaleString()}` : "No price"}</span>
+                                  <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase ${isReady(card) ? "bg-[#eaf9f3] text-[#0c6b50]" : "bg-[#fff7df] text-[#8a6500]"}`}>{isReady(card) ? "Ready" : "Check"}</span>
+                                  <ChevronDown className={`size-4 text-[#68716d] transition-transform ${expandedId === card.tempId ? "rotate-180" : ""}`} />
+                                </div>
+                              </button>
+                              <button type="button" onClick={(event) => { event.stopPropagation(); removeCard(card.tempId) }} aria-label="Remove this package" title="Remove this package" className="shrink-0 rounded-lg p-1.5 text-[#9f3434] hover:bg-[#fff0ee]"><Trash2 className="size-4" /></button>
+                            </div>
 
                             {expandedId === card.tempId && (
                               <div className="space-y-4 border-t border-[#eef1ef] p-4">
@@ -580,7 +631,8 @@ export default function ImportPackagesWithAiPage() {
                             )}
                           </>
                         )}
-                      </article>
+                        </article>
+                      </div>
                     ))}
                   </div>
                 </section>
