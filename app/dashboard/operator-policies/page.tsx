@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Archive,
   CheckCircle2,
+  Clock,
   Eye,
   FileText,
   PencilLine,
@@ -193,8 +194,11 @@ export default function OperatorPoliciesPage() {
     reason: string;
   } | null>(null);
   const [correcting, setCorrecting] = useState(false);
-  const [publishingDraft, setPublishingDraft] = useState(false);
+  const [publishingDraftId, setPublishingDraftId] = useState<string | null>(null);
   const [outOfBandApproval, setOutOfBandApproval] = useState<{
+    draftId: string;
+    draftTitle: string;
+    expectedRevision: number;
     signatoryName: string;
     authorityConfirmed: boolean;
     legalAcknowledged: boolean;
@@ -202,6 +206,7 @@ export default function OperatorPoliciesPage() {
   } | null>(null);
   const [recordingApproval, setRecordingApproval] = useState(false);
   const [sharing, setSharing] = useState<{
+    mode: "share" | "activity";
     draft: PolicyDraft;
     accessScope: "restricted" | "operator_organisation";
     permission: "view" | "edit";
@@ -433,7 +438,7 @@ export default function OperatorPoliciesPage() {
     if (response.ok) await loadData();
   }
 
-  async function openSharing(draft: PolicyDraft) {
+  async function openDraftPanel(draft: PolicyDraft, mode: "share" | "activity") {
     setMessage(null);
     try {
       const response = await fetch(
@@ -442,8 +447,9 @@ export default function OperatorPoliciesPage() {
       );
       const payload = await response.json();
       if (!response.ok)
-        throw new Error(payload?.message || "Unable to load sharing settings");
+        throw new Error(payload?.message || "Unable to load draft details");
       setSharing({
+        mode,
         draft: payload?.data?.draft || draft,
         accessScope: "restricted",
         permission: "edit",
@@ -456,9 +462,22 @@ export default function OperatorPoliciesPage() {
       setMessage(
         error instanceof Error
           ? error.message
-          : "Unable to load sharing settings",
+          : "Unable to load draft details",
       );
     }
+  }
+
+  function openApprovalModal(draft: PolicyDraft) {
+    setMessage(null);
+    setOutOfBandApproval({
+      draftId: draft.id,
+      draftTitle: draft.title,
+      expectedRevision: draft.revision,
+      signatoryName: "",
+      authorityConfirmed: false,
+      legalAcknowledged: false,
+      evidenceNote: "",
+    });
   }
 
   async function editDraft(draft: PolicyDraft) {
@@ -536,46 +555,43 @@ export default function OperatorPoliciesPage() {
       setMessage("Unable to revoke access");
       return;
     }
-    await openSharing(sharing.draft);
+    await openDraftPanel(sharing.draft, "share");
     setMessage("Operator access revoked.");
   }
 
-  async function requestChanges() {
-    if (!sharing) return;
-    const response = await fetch(`/api/admin/operator-policy-drafts/${sharing.draft.id}/request-changes`, { method: "POST" });
+  async function requestChanges(draft: PolicyDraft) {
+    if (!window.confirm("Request changes from the operator for this draft?")) return;
+    const response = await fetch(`/api/admin/operator-policy-drafts/${draft.id}/request-changes`, { method: "POST" });
     if (!response.ok) {
       setMessage("Unable to request policy changes.");
       return;
     }
-    setSharing(null);
     setMessage("Changes requested from the operator.");
     await loadData();
   }
 
-  async function publishApprovedDraft() {
-    if (!sharing) return;
-    if (unresolvedPolicyPlaceholders(sharing.draft).length) {
+  async function publishDraft(draft: PolicyDraft) {
+    if (unresolvedPolicyPlaceholders(draft).length) {
       setMessage("Resolve all required policy placeholders before publication.");
       return;
     }
     if (!window.confirm("Publish this approved policy? Published wording will become immutable.")) return;
-    setPublishingDraft(true);
+    setPublishingDraftId(draft.id);
     try {
-      const response = await fetch(`/api/admin/operator-policy-drafts/${sharing.draft.id}/publish`, { method: "POST" });
+      const response = await fetch(`/api/admin/operator-policy-drafts/${draft.id}/publish`, { method: "POST" });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload?.message || "Unable to publish approved policy");
-      setSharing(null);
       setMessage("Approved operator policy published as an immutable version.");
       await loadData();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to publish approved policy");
     } finally {
-      setPublishingDraft(false);
+      setPublishingDraftId(null);
     }
   }
 
   async function recordOutOfBandApproval() {
-    if (!sharing || !outOfBandApproval) return;
+    if (!outOfBandApproval) return;
     if (!outOfBandApproval.signatoryName.trim()) {
       setMessage("Enter the registered business owner's exact legal name.");
       return;
@@ -591,11 +607,11 @@ export default function OperatorPoliciesPage() {
     if (!window.confirm("Record this approval on the operator's behalf? This should only be used when the registered business owner confirmed approval through another channel (e.g. WhatsApp, email, phone).")) return;
     setRecordingApproval(true);
     try {
-      const response = await fetch(`/api/admin/operator-policy-drafts/${sharing.draft.id}/approve-out-of-band`, {
+      const response = await fetch(`/api/admin/operator-policy-drafts/${outOfBandApproval.draftId}/approve-out-of-band`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          expectedRevision: sharing.draft.revision,
+          expectedRevision: outOfBandApproval.expectedRevision,
           signatoryName: outOfBandApproval.signatoryName.trim(),
           authorityConfirmed: outOfBandApproval.authorityConfirmed,
           legalAcknowledged: outOfBandApproval.legalAcknowledged,
@@ -606,7 +622,6 @@ export default function OperatorPoliciesPage() {
       if (!response.ok) throw new Error(payload?.message || "Unable to record out-of-band approval");
       setOutOfBandApproval(null);
       setMessage("Out-of-band approval recorded. The policy is ready to publish.");
-      await openSharing(sharing.draft);
       await loadData();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to record out-of-band approval");
@@ -925,13 +940,17 @@ export default function OperatorPoliciesPage() {
                 <div>
                   <p className="font-bold text-[#17201c]">{draft.title}</p>
                   <p className="mt-1 text-xs text-[#68716d]">
-                    Operator {draft.operatorId} · Revision {draft.revision} ·{" "}
-                    {draft.status.replaceAll("_", " ")}
+                    Operator {draft.operatorId} · Revision {draft.revision}
                   </p>
+                  <span className={`mt-1.5 inline-block px-2 py-0.5 text-xs font-bold ${approvalStatusCopy(draft.status).className}`}>{approvalStatusCopy(draft.status).title}</span>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button type="button" onClick={() => void editDraft(draft)} className="inline-flex h-10 items-center gap-2 border border-[#d3dad7] px-3 text-sm font-bold text-[#35443e]"><FileText className="size-4" />Edit draft</button>
-                  <button type="button" onClick={() => void openSharing(draft)} className="inline-flex h-10 items-center gap-2 border border-[#0d7d5f] px-3 text-sm font-bold text-[#0d7d5f]"><Send className="size-4" />Share &amp; approve</button>
+                  {draft.status === "operator_approved" && <button type="button" disabled={publishingDraftId === draft.id} onClick={() => void publishDraft(draft)} className="inline-flex h-10 items-center gap-2 bg-[#0d7d5f] px-3 text-sm font-bold text-white hover:bg-[#0b6b51] disabled:opacity-50"><CheckCircle2 className="size-4" />{publishingDraftId === draft.id ? "Publishing..." : "Publish"}</button>}
+                  {["draft", "shared", "operator_review", "approval_invalidated"].includes(draft.status) && <button type="button" onClick={() => openApprovalModal(draft)} className="inline-flex h-10 items-center gap-2 bg-[#0d7d5f] px-3 text-sm font-bold text-white hover:bg-[#0b6b51]"><CheckCircle2 className="size-4" />Record approval</button>}
+                  <button type="button" onClick={() => void openDraftPanel(draft, "share")} className="inline-flex h-10 items-center gap-2 border border-[#0d7d5f] px-3 text-sm font-bold text-[#0d7d5f]"><Send className="size-4" />Share</button>
+                  {["draft", "shared", "operator_review", "approval_invalidated"].includes(draft.status) && <button type="button" onClick={() => void requestChanges(draft)} className="inline-flex h-10 items-center px-2 text-sm font-bold text-[#215b87] underline">Request changes</button>}
+                  <button type="button" onClick={() => void openDraftPanel(draft, "activity")} aria-label="View activity" title="View activity" className="inline-flex size-10 items-center justify-center border border-[#d3dad7] text-[#52605a] hover:border-[#0d7d5f] hover:text-[#0d7d5f]"><Clock className="size-4" /></button>
                 </div>
               </article>
             ))
@@ -1078,22 +1097,25 @@ export default function OperatorPoliciesPage() {
         </div>
       )}
       {editingTemplate && <div role="dialog" aria-modal="true" aria-label="Edit policy template" className="fixed inset-0 z-50 flex items-center justify-center bg-[#17201c]/45 p-3"><form onSubmit={saveTemplate} className="flex max-h-[90vh] w-full max-w-3xl flex-col bg-white shadow-2xl"><header className="flex items-start justify-between gap-4 border-b border-[#dbe2de] px-5 py-4"><div><p className="text-xs font-bold uppercase tracking-[0.12em] text-[#07845f]">Reusable template · Version {editingTemplate.version}</p><h2 className="mt-1 font-brand text-xl font-bold text-[#17201c]">Edit policy template</h2><p className="mt-2 text-sm leading-6 text-[#68716d]">Use the approved wording from the template reference. Keep placeholders in square brackets where operators must supply information.</p></div><button type="button" onClick={() => setEditingTemplate(null)} aria-label="Close template editor" className="grid size-11 place-items-center text-[#52605a]"><X className="size-5" /></button></header><div className="space-y-5 overflow-y-auto px-5 py-5"><label className="block text-sm font-bold text-[#35443e]">Template name<input required value={editingTemplate.name} onChange={(event) => setEditingTemplate({ ...editingTemplate, name: event.target.value })} className="mt-1.5 h-11 w-full border border-[#d3dad7] bg-[#f8faf9] px-3 font-normal outline-none focus:border-[#0d7d5f]" /></label><label className="block text-sm font-bold text-[#35443e]">Policy title template<input required value={editingTemplate.titleTemplate} onChange={(event) => setEditingTemplate({ ...editingTemplate, titleTemplate: event.target.value })} className="mt-1.5 h-11 w-full border border-[#d3dad7] bg-[#f8faf9] px-3 font-normal outline-none focus:border-[#0d7d5f]" /></label><label className="block text-sm font-bold text-[#35443e]">Policy content template<textarea required value={editingTemplate.contentTemplate} onChange={(event) => setEditingTemplate({ ...editingTemplate, contentTemplate: event.target.value })} className="mt-1.5 min-h-80 w-full border border-[#d3dad7] bg-[#f8faf9] p-3 font-mono text-sm font-normal leading-6 outline-none focus:border-[#0d7d5f]" /></label></div><footer className="flex justify-end gap-3 border-t border-[#dbe2de] px-5 py-4"><button type="button" onClick={() => setEditingTemplate(null)} className="h-11 px-4 text-sm font-bold text-[#52605a]">Cancel</button><button disabled={savingTemplate} className="h-11 bg-[#0d7d5f] px-4 text-sm font-bold text-white disabled:opacity-50">{savingTemplate ? "Saving..." : "Save new template version"}</button></footer></form></div>}
-      {sharing && (
+      {sharing?.mode === "share" && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Operator draft access and approval"
+          aria-label="Share operator draft"
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#17201c]/45 p-3"
         >
           <section className="w-full max-w-lg bg-white shadow-2xl">
             <header className="flex items-start justify-between gap-4 border-b border-[#dbe2de] px-5 py-4">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#07845f]">
-                  Operator draft access and approval
+                  Share with operator
                 </p>
                 <h2 className="mt-1 font-brand text-xl font-bold text-[#17201c]">
                   {sharing.draft.title}
                 </h2>
+                <p className="mt-2 text-sm leading-6 text-[#68716d]">
+                  Lets the operator review and approve this themselves in their portal. Access always requires operator sign-in — the link alone never grants access.
+                </p>
               </div>
               <button
                 type="button"
@@ -1105,18 +1127,6 @@ export default function OperatorPoliciesPage() {
               </button>
             </header>
             <div className="space-y-5 px-5 py-5">
-              <div>
-                <p className="text-sm font-semibold text-[#52605a]">Approval status</p>
-                <div className={`mt-2 p-3 text-sm ${approvalStatusCopy(sharing.draft.status).className}`}><strong>{approvalStatusCopy(sharing.draft.status).title}</strong><span className="block pt-1">{sharing.approvals[0] && sharing.draft.status === "operator_approved" ? `Approved by ${sharing.approvals[0].signatoryName}, ${sharing.approvals[0].signatoryRole} · Revision ${sharing.approvals[0].revision}` : approvalStatusCopy(sharing.draft.status).detail}</span></div>
-                {unresolvedPolicyPlaceholders(sharing.draft).length > 0 && <div className="mt-3 border-l-4 border-[#b06a00] bg-[#fff7df] px-3 py-2 text-sm leading-6 text-[#5f4100]"><strong>Complete required details before publishing.</strong><span className="block">Unresolved: {unresolvedPolicyPlaceholders(sharing.draft).join(", ")}</span></div>}
-                {sharing.draft.status === "operator_approved" && <button type="button" disabled={publishingDraft || unresolvedPolicyPlaceholders(sharing.draft).length > 0} onClick={() => void publishApprovedDraft()} className="mt-3 inline-flex h-11 items-center bg-[#0d7d5f] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">{publishingDraft ? "Publishing..." : "Publish approved policy"}</button>}
-                {["draft", "shared", "operator_review", "approval_invalidated"].includes(sharing.draft.status) && <button type="button" onClick={() => setOutOfBandApproval({ signatoryName: "", authorityConfirmed: false, legalAcknowledged: false, evidenceNote: "" })} className="mt-3 inline-flex h-11 items-center gap-2 bg-[#0d7d5f] px-4 text-sm font-bold text-white hover:bg-[#0b6b51]"><CheckCircle2 className="size-4" />Record approval (out-of-band)</button>}
-                {["draft", "shared", "operator_review", "approval_invalidated"].includes(sharing.draft.status) && <p className="mt-2 text-xs leading-5 text-[#68716d]">Use this when the registered business owner confirmed approval through another channel (WhatsApp, email, phone) instead of the operator portal.</p>}
-              </div>
-              <div className="border-t border-[#dbe2de] pt-4">
-                <p className="text-sm font-semibold text-[#52605a]">Share with the operator instead</p>
-                <p className="mt-1 text-xs leading-5 text-[#68716d]">Lets the operator review and approve this themselves in their portal. Access always requires operator sign-in — the link alone never grants access.</p>
-              </div>
               <fieldset>
                 <legend className="text-sm font-semibold text-[#52605a]">Access scope</legend>
                 <div className="mt-2 grid grid-cols-2 gap-2">
@@ -1198,16 +1208,44 @@ export default function OperatorPoliciesPage() {
                   )}
                 </div>
               </div>
-              <div className="border-t border-[#dbe2de] pt-4">
-                <p className="text-sm font-semibold text-[#52605a]">Recent activity</p>
-                <div className="mt-2 space-y-2">{sharing.activity.slice(0, 5).map((event) => <p key={event.id} className="bg-[#f8faf9] p-3 text-sm text-[#52605a]"><span className="font-semibold text-[#17201c]">{activityLabel(event)}</span>{event.metadata?.revision ? ` · Revision ${event.metadata.revision}` : ""}{event.metadata?.changeSummary ? ` · ${event.metadata.changeSummary}` : ""}<span className="block pt-1 text-xs text-[#68716d]">{relativeActivityTime(event.createdAt)}</span></p>)}{!sharing.activity.length && <p className="text-sm text-[#68716d]">No activity recorded yet.</p>}</div>
-              </div>
-              <button type="button" onClick={() => void requestChanges()} className="min-h-11 text-sm font-bold text-[#215b87] underline">Request changes from operator</button>
             </div>
           </section>
         </div>
       )}
-      {outOfBandApproval && sharing && (
+      {sharing?.mode === "activity" && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Draft activity"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#17201c]/45 p-3"
+        >
+          <section className="flex max-h-[90vh] w-full max-w-lg flex-col bg-white shadow-2xl">
+            <header className="flex items-start justify-between gap-4 border-b border-[#dbe2de] px-5 py-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#07845f]">
+                  Activity
+                </p>
+                <h2 className="mt-1 font-brand text-xl font-bold text-[#17201c]">
+                  {sharing.draft.title}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSharing(null)}
+                aria-label="Close activity"
+                className="grid size-11 place-items-center text-[#52605a]"
+              >
+                <X className="size-5" />
+              </button>
+            </header>
+            <div className="space-y-2 overflow-y-auto px-5 py-5">
+              {sharing.activity.slice(0, 20).map((event) => <p key={event.id} className="bg-[#f8faf9] p-3 text-sm text-[#52605a]"><span className="font-semibold text-[#17201c]">{activityLabel(event)}</span>{event.metadata?.revision ? ` · Revision ${event.metadata.revision}` : ""}{event.metadata?.changeSummary ? ` · ${event.metadata.changeSummary}` : ""}<span className="block pt-1 text-xs text-[#68716d]">{relativeActivityTime(event.createdAt)}</span></p>)}
+              {!sharing.activity.length && <p className="text-sm text-[#68716d]">No activity recorded yet.</p>}
+            </div>
+          </section>
+        </div>
+      )}
+      {outOfBandApproval && (
         <div
           role="dialog"
           aria-modal="true"
@@ -1217,7 +1255,7 @@ export default function OperatorPoliciesPage() {
           <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-y-auto bg-white shadow-2xl">
             <header className="flex items-start justify-between gap-4 border-b border-[#dbe2de] px-5 py-4">
               <div>
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#07845f]">Revision {sharing.draft.revision}</p>
+                <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#07845f]">{outOfBandApproval.draftTitle} · Revision {outOfBandApproval.expectedRevision}</p>
                 <h2 className="mt-1 font-brand text-xl font-bold text-[#17201c]">Record approval (out-of-band)</h2>
                 <p className="mt-2 text-sm leading-6 text-[#68716d]">Use this only when the registered business owner confirmed approval through another channel (WhatsApp, email, phone call) instead of the operator portal. This creates the same legal approval record the portal would, attributed to you.</p>
               </div>
