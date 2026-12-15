@@ -217,15 +217,19 @@ function ApproveApplicationModal({
 }) {
   const [note, setNote] = useState("")
   const [legalName, setLegalName] = useState("")
+  const [noCacJustification, setNoCacJustification] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
 
   const cacDoc = snapshot.documents.find((document) => document.type === "cac")
-  const canApprove = Boolean(cacDoc && snapshot.candidate && legalName.trim().length >= 2)
+  const justificationValid = noCacJustification.trim().length >= 20
+  const canApprove = Boolean(
+    snapshot.candidate && legalName.trim().length >= 2 && (cacDoc || justificationValid),
+  )
 
   const submit = async () => {
-    if (!cacDoc || !snapshot.candidate) {
-      setError("A reviewed CAC certificate and a pending settlement account are both required before final approval.")
+    if (!snapshot.candidate || !(cacDoc || justificationValid)) {
+      setError("A pending settlement account is required, along with either a reviewed CAC certificate or a written justification for approving without one.")
       return
     }
     setBusy(true)
@@ -237,7 +241,7 @@ function ApproveApplicationModal({
         body: JSON.stringify({
           version: snapshot.version,
           evidenceRevision: snapshot.evidenceRevision,
-          cacEvidenceId: cacDoc.id,
+          ...(cacDoc ? { cacEvidenceId: cacDoc.id } : { noCacJustification: noCacJustification.trim() }),
           candidateId: snapshot.candidate.id,
           legalBusinessName: legalName.trim(),
           reason: note.trim() || "Approved after all 5 sections passed review.",
@@ -265,24 +269,46 @@ function ApproveApplicationModal({
           <li className="flex items-center gap-2"><Check className="size-4 shrink-0 text-[#0c6b50]" /> The partner gets a push and an email</li>
         </ul>
 
+        {!cacDoc && (
+          <p className="mt-4 rounded-lg border border-[#f1e0a9] bg-[#fff6dc] px-3 py-2 text-xs font-semibold text-[#8a6500]">
+            No CAC certificate is on file for this partner. You can still approve by discretion, but you must explain why below -
+            this is recorded permanently on the approval record.
+          </p>
+        )}
+
         <div className="mt-4 text-sm font-bold text-[#17201c]">
           <div className="flex items-center gap-1">
-            <label htmlFor="approve-legal-name">Legal business name on the CAC certificate</label>
+            <label htmlFor="approve-legal-name">{cacDoc ? "Legal business name on the CAC certificate" : "Legal business name"}</label>
             <SettlementAccountProtectionGuide />
           </div>
           <input
             id="approve-legal-name"
             value={legalName}
             onChange={(event) => setLegalName(event.target.value)}
-            placeholder="Type it exactly as written on the certificate"
+            placeholder={cacDoc ? "Type it exactly as written on the certificate" : "The partner's registered legal business name"}
             className="mt-2 block w-full rounded-lg border border-[#cbd5d0] bg-white px-3 py-2 text-sm font-normal outline-none focus:border-[#0d7d5f]"
           />
           <span className="mt-1 block text-xs font-normal leading-5 text-[#68716d]">
-            Read it from the CAC certificate, don&apos;t copy the bank&apos;s name. The bank says this account belongs to
+            {cacDoc ? "Read it from the CAC certificate, don't copy the bank's name. " : "Don't copy the bank's name. "}
+            The bank says this account belongs to
             <strong> {snapshot.candidate?.accountName || "(no account)"}</strong>; approval only works if both match. This name becomes
             the business&apos;s permanent verified name: every future settlement account must be in it.
           </span>
         </div>
+
+        {!cacDoc && (
+          <label className="mt-4 block text-sm font-bold text-[#17201c]">
+            Justification for approving without a CAC certificate
+            <textarea
+              value={noCacJustification}
+              onChange={(event) => setNoCacJustification(event.target.value)}
+              rows={3}
+              minLength={20}
+              placeholder="Explain why this partner is being approved without a CAC certificate on file (at least 20 characters)"
+              className="mt-2 block w-full rounded-lg border border-[#cbd5d0] bg-white px-3 py-2 text-sm font-normal outline-none focus:border-[#0d7d5f]"
+            />
+          </label>
+        )}
 
         <label className="mt-4 block text-sm font-bold text-[#17201c]">
           Note (optional)
@@ -297,7 +323,8 @@ function ApproveApplicationModal({
 
         {!canApprove && (
           <p className="mt-3 rounded-lg border border-[#f1e0a9] bg-[#fff6dc] px-3 py-2 text-xs font-semibold text-[#8a6500]">
-            A reviewed CAC certificate, a pending settlement account and the legal business name from the CAC are required before this can be approved.
+            A pending settlement account and the legal business name are required, along with either a reviewed CAC certificate or
+            a justification of at least 20 characters, before this can be approved.
           </p>
         )}
         {error && <p className="mt-3 text-sm font-semibold text-[#a43229]">{error}</p>}
