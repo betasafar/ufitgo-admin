@@ -9,6 +9,7 @@ import { useAdminSession } from "@/components/auth/session-provider"
 import { DocumentPreview } from "@/components/ui/document-preview"
 import { SettlementAccountProtectionGuide } from "@/components/admin/settlement-account-protection-guide"
 import { EditSettlementAccount } from "../_components/edit-settlement-account"
+import { EditDocuments } from "../_components/edit-documents"
 
 const SECTION_KEYS = ["company_information", "licence", "director_contacts", "documents", "bank_account"] as const
 type SectionKey = (typeof SECTION_KEYS)[number]
@@ -526,6 +527,24 @@ export default function ReviewOnboardingApplicationPage() {
   const [noteText, setNoteText] = useState("")
   const [sectionBusyKey, setSectionBusyKey] = useState<SectionKey | null>(null)
   const [sectionError, setSectionError] = useState("")
+  const [removingDocumentId, setRemovingDocumentId] = useState<string | null>(null)
+
+  const removeDocument = async (documentId: string) => {
+    if (!window.confirm("Remove this document?")) return
+    setRemovingDocumentId(documentId)
+    try {
+      const response = await fetch(`/api/admin/operator-onboarding/${operatorId}/evidence/${documentId}`, {
+        method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
+      })
+      const result = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(result?.message || "Unable to remove document")
+      await snapshotQuery.refetch()
+    } catch (err) {
+      setSectionError(err instanceof Error ? err.message : "Unable to remove document")
+    } finally {
+      setRemovingDocumentId(null)
+    }
+  }
 
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
   const [sendToPartnerOpen, setSendToPartnerOpen] = useState(false)
@@ -830,18 +849,33 @@ export default function ReviewOnboardingApplicationPage() {
           {selected === "documents" && (
             <div className="rounded-2xl border border-[#dbe2de] bg-white p-5">
               <h3 className="font-brand text-lg font-bold text-[#17201c]">Uploaded documents</h3>
+              {sectionError && <p role="alert" className="mt-2 text-sm font-semibold text-[#a43229]">{sectionError}</p>}
               {!snapshotQuery.data?.documents.length ? (
                 <p className="mt-3 text-sm text-[#68716d]">No documents uploaded yet.</p>
               ) : (
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   {snapshotQuery.data.documents.map((doc) => (
-                    <DocumentPreview
-                      key={doc.id}
-                      src={`/api/admin/operator-onboarding/${operatorId}/evidence/${encodeURIComponent(doc.id)}/download`}
-                      label={`${doc.type.replaceAll("_", " ")} — uploaded ${new Date(doc.uploadedAt).toLocaleDateString()}`}
-                    />
+                    <div key={doc.id} className="space-y-2">
+                      <DocumentPreview
+                        src={`/api/admin/operator-onboarding/${operatorId}/evidence/${encodeURIComponent(doc.id)}/download`}
+                        label={`${doc.type.replaceAll("_", " ")} — uploaded ${new Date(doc.uploadedAt).toLocaleDateString()}`}
+                      />
+                      {sectionsQuery.data?.applicationStatus === "under_review" && (
+                        <button
+                          type="button"
+                          disabled={removingDocumentId === doc.id}
+                          onClick={() => void removeDocument(doc.id)}
+                          className="text-xs font-bold text-[#a43229] underline disabled:opacity-50"
+                        >
+                          {removingDocumentId === doc.id ? "Removing…" : "Remove"}
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </div>
+              )}
+              {sectionsQuery.data?.applicationStatus === "under_review" && (
+                <EditDocuments operatorId={operatorId} onChanged={() => void snapshotQuery.refetch()} />
               )}
             </div>
           )}
