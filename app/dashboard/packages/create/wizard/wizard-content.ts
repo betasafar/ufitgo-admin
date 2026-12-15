@@ -59,6 +59,17 @@ export const ROOM_SHARING_OPTIONS: ChecklistItem[] = [
   { id: "double", label: "Double (2 per room)", text: "Double" },
 ];
 
+// Best-effort match from AI-extracted free text like "4 in a room" to a room-sharing checkbox
+// id, used when prefilling the full wizard from an imported package card.
+export function matchRoomSharingId(roomSharingText: string | null | undefined): string | null {
+  const match = roomSharingText?.match(/(\d)/);
+  const count = match ? Number(match[1]) : null;
+  if (count === 4) return "quad";
+  if (count === 3) return "triple";
+  if (count === 2) return "double";
+  return null;
+}
+
 export function itineraryStagesForType(type: PackageWizardType): ChecklistItem[] {
   if (type === "hajj") return HAJJ_ITINERARY_STAGES;
   if (type === "umrah") return UMRAH_ITINERARY_STAGES;

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { Accommodation } from "../accommodation-fields";
 import { calculatePaymentSplit, findPaymentSplit } from "../payment-split";
-import type { Template } from "../package-template-data";
+import { fetchSavedTemplates, type Template } from "../package-template-data";
 import {
   DOCUMENT_CHECKLIST,
   INCLUSION_PRESETS,
@@ -15,6 +15,7 @@ import {
   composeAccommodationNote,
   detectSelectedIds,
   itineraryStagesForType,
+  matchRoomSharingId,
   parseAccommodationNote,
   parseServicesDisclosure,
   suggestTitle,
@@ -269,6 +270,71 @@ export function usePackageForm() {
         .catch(() => setError("Unable to load package for editing"));
     }
   }, [editId]);
+
+  // One-time prefill from the "Import packages with AI" page's "Open in full wizard" action.
+  // The import page writes a session-scoped payload keyed by prefillKey before navigating here,
+  // so a brand-new package opens with the extracted facts (title/price/accommodation/etc.)
+  // already in place, with the matched tier's template applied through the exact same
+  // applyTemplate() path a manual template click uses — no extraction-specific prefill logic
+  // is duplicated for the template-driven fields (itinerary, documents, inclusions, etc.).
+  useEffect(() => {
+    if (isEdit) return;
+    const prefillKey = new URLSearchParams(window.location.search).get("prefillKey");
+    if (!prefillKey) return;
+    const storageKey = `ufitgo-package-import-prefill:${prefillKey}`;
+    const raw = sessionStorage.getItem(storageKey);
+    if (!raw) return;
+    sessionStorage.removeItem(storageKey);
+    let payload: {
+      operatorId: number;
+      title: string;
+      type: PackageWizardType | null;
+      serviceLevel: "standard" | "premium" | "luxury" | null;
+      price: number | null;
+      season: "ramadan" | null;
+      seasonYear: number | null;
+      roomSharing: string | null;
+      accommodation: Array<{ city: string; expectedStandard: string }>;
+    };
+    try {
+      payload = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    (async () => {
+      const level = payload.serviceLevel || "standard";
+      try {
+        const templates = await fetchSavedTemplates();
+        applyTemplate(templates[level], level);
+      } catch {
+        // Template fetch failed — still apply the extracted facts below rather than blocking.
+      }
+      setOperatorId(String(payload.operatorId));
+      if (payload.type) setForm((current) => ({ ...current, type: payload.type as PackageWizardType }));
+      setForm((current) => ({
+        ...current,
+        title: payload.title || current.title,
+        serviceLevel: level,
+        price: payload.price ? String(payload.price) : current.price,
+        priceOnRequest: payload.price ? "false" : current.priceOnRequest,
+        season: payload.season || "",
+        seasonYear: payload.seasonYear ? String(payload.seasonYear) : "",
+      }));
+      if (payload.accommodation?.length) {
+        setAccommodationDetails(payload.accommodation.map((row) => ({
+          city: row.city,
+          status: "unconfirmed",
+          expectedStandard: row.expectedStandard || "",
+          roomSharing: payload.roomSharing || "",
+        })));
+      }
+      const roomSharingId = matchRoomSharingId(payload.roomSharing);
+      if (roomSharingId) setSelectedRoomSharingIds([roomSharingId]);
+      setStep("start");
+    })();
+    // Runs once on mount only; applyTemplate/setForm/etc. are stable setters from this same hook.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!operatorId) {
