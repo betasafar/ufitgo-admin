@@ -435,11 +435,13 @@ export default function PackageDetailPage() {
               <h3 className="font-bold">Assigned policy: {reviewPolicy?.title || "Loading"}</h3>
               {reviewPolicyError ? <p className="mt-2 text-sm text-[#b2382f]">{reviewPolicyError} Return the package for changes or retry.</p> :
                 <p className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap text-sm">{reviewPolicy?.content || "Loading policy..."}</p>}
+              {reviewPolicyError && pkg.operator?.id && <Link href={`/dashboard/operator-policies?operatorId=${pkg.operator.id}`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-bold text-[#0d7d5f] hover:underline">Manage this operator&apos;s cancellation policies →</Link>}
             </>
           ) : (
             <>
               <h3 className="font-bold">Cancellation policy</h3>
               <p className="mt-2 text-sm text-[#68716d]">No operator-specific policy is assigned to this package. UfitGo&apos;s platform-wide cancellation policy applies by default.</p>
+              {pkg.operator?.id && <Link href={`/dashboard/operator-policies?operatorId=${pkg.operator.id}`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-bold text-[#0d7d5f] hover:underline">Set up a custom cancellation policy for this operator →</Link>}
             </>
           )}
         </div>

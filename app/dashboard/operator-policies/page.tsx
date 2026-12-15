@@ -148,8 +148,14 @@ export default function OperatorPoliciesPage() {
   const [activeTab, setActiveTab] = useState<PolicyWorkspaceTab>("create");
 
   useEffect(() => {
-    const tab = new URLSearchParams(window.location.search).get("tab");
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get("tab");
     if (["create", "templates", "drafts", "published"].includes(tab || "")) setActiveTab(tab as PolicyWorkspaceTab);
+    const linkedOperatorId = params.get("operatorId");
+    if (linkedOperatorId) {
+      setKind("operator");
+      setOperatorId(linkedOperatorId);
+    }
   }, []);
 
   const selectTab = (tab: PolicyWorkspaceTab) => {
