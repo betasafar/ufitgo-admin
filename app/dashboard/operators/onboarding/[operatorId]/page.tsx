@@ -8,6 +8,7 @@ import { ArrowLeft, Check, Loader2, MoreHorizontal } from "lucide-react"
 import { useAdminSession } from "@/components/auth/session-provider"
 import { DocumentPreview } from "@/components/ui/document-preview"
 import { SettlementAccountProtectionGuide } from "@/components/admin/settlement-account-protection-guide"
+import { EditSettlementAccount } from "../_components/edit-settlement-account"
 
 const SECTION_KEYS = ["company_information", "licence", "director_contacts", "documents", "bank_account"] as const
 type SectionKey = (typeof SECTION_KEYS)[number]
@@ -70,7 +71,7 @@ type ReviewSnapshot = {
   evidenceRevision: string
   draft: Record<string, unknown>
   documents: Array<{ id: string; type: string; uploadedAt: string }>
-  candidate: { id: string; bankCode: string; accountNumber: string; accountName: string; resolvedAt: string } | null
+  candidate: { id: string; bankCode: string; bankName: string | null; accountNumber: string; accountName: string; resolvedAt: string } | null
 }
 
 function sectionStatusTone(status: Section["status"]) {
@@ -103,12 +104,12 @@ function SendToPartnerModal({
   onClose,
   onSuccess,
 }: {
-  operatorId: string
-  adminId: number
-  companyName: string
-  sections: Section[]
-  onClose: () => void
-  onSuccess: () => void
+  readonly operatorId: string
+  readonly adminId: number
+  readonly companyName: string
+  readonly sections: Section[]
+  readonly onClose: () => void
+  readonly onSuccess: () => void
 }) {
   const [checked, setChecked] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {}
@@ -192,6 +193,93 @@ function SendToPartnerModal({
           <button type="button" onClick={onClose} className="rounded-lg border border-[#d9dfdc] bg-white px-4 py-2.5 text-sm font-bold text-[#44544e] hover:bg-[#f7f9f8]">Cancel</button>
           <button type="button" disabled={!canSubmit || busy} onClick={() => void submit()} className="rounded-lg bg-[#f0b429] px-4 py-2.5 text-sm font-bold text-[#5c3d00] hover:bg-[#e0a51f] disabled:opacity-50">
             {busy ? "Sending…" : "Send to partner"}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// Lets an admin correct any of this section's draft fields - e.g. details the operator sent in
+// via WhatsApp or email rather than typing into the portal themselves. Submits the full current
+// draft (with these fields overwritten) since the backend's adminUpdateDraft() is a full-replace,
+// same as the operator's own save(). The backend resets every section back to pending on success,
+// since previously-ticked approvals may no longer reflect the corrected content.
+function EditDraftFieldsModal({
+  operatorId,
+  sectionLabel,
+  fieldKeys,
+  draft,
+  version,
+  onClose,
+  onSuccess,
+}: {
+  operatorId: string
+  sectionLabel: string
+  fieldKeys: string[]
+  draft: Record<string, unknown>
+  version: number
+  onClose: () => void
+  onSuccess: () => void
+}) {
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(fieldKeys.map((key) => [key, typeof draft[key] === "string" ? draft[key] as string : ""])))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+
+  const submit = async () => {
+    setBusy(true)
+    setError("")
+    try {
+      const response = await fetch(`/api/admin/operator-onboarding/${operatorId}/draft`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ version, draft: { ...draft, ...values } }),
+      })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(payload?.message || "Unable to save these changes")
+      onSuccess()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to save these changes")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={`Edit ${sectionLabel}`} className="fixed inset-0 z-50 flex items-center justify-center bg-[#17201c]/50 p-4" onClick={onClose}>
+      <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl" onClick={(event) => event.stopPropagation()}>
+        <h2 className="font-brand text-xl font-bold text-[#17201c]">Edit {sectionLabel}</h2>
+        <p className="mt-1 text-sm text-[#68716d]">Use this if the operator sent corrected details by WhatsApp or email. Saving resets every section back to pending for re-review.</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {fieldKeys.map((key) => (
+            <label key={key} className="block text-sm font-bold text-[#17201c] sm:col-span-1">
+              {fieldLabel(key)}
+              {key === "licenceRelationship" ? (
+                <select
+                  value={values[key] ?? ""}
+                  onChange={(event) => setValues((current) => ({ ...current, [key]: event.target.value }))}
+                  className="mt-2 block w-full rounded-lg border border-[#cbd5d0] bg-white px-3 py-2 text-sm font-normal outline-none focus:border-[#0d7d5f]"
+                >
+                  <option value="">Not set</option>
+                  <option value="direct">Direct</option>
+                  <option value="affiliate">Affiliate</option>
+                </select>
+              ) : (
+                <input
+                  value={values[key] ?? ""}
+                  onChange={(event) => setValues((current) => ({ ...current, [key]: event.target.value }))}
+                  className="mt-2 block w-full rounded-lg border border-[#cbd5d0] bg-white px-3 py-2 text-sm font-normal outline-none focus:border-[#0d7d5f]"
+                />
+              )}
+            </label>
+          ))}
+        </div>
+        {error && <p className="mt-3 text-sm font-semibold text-[#a43229]">{error}</p>}
+        <div className="mt-5 flex justify-end gap-3">
+          <button type="button" onClick={onClose} className="rounded-lg border border-[#d9dfdc] bg-white px-4 py-2.5 text-sm font-bold text-[#44544e] hover:bg-[#f7f9f8]">Cancel</button>
+          <button type="button" disabled={busy} onClick={() => void submit()} className="rounded-lg bg-[#07845f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#056b4d] disabled:opacity-50">
+            {busy ? "Saving…" : "Save changes"}
           </button>
         </div>
       </div>
@@ -443,6 +531,7 @@ export default function ReviewOnboardingApplicationPage() {
   const [sendToPartnerOpen, setSendToPartnerOpen] = useState(false)
   const [approveOpen, setApproveOpen] = useState(false)
   const [rejectOpen, setRejectOpen] = useState(false)
+  const [editDraftOpen, setEditDraftOpen] = useState(false)
 
   const sectionsQuery = useQuery<SectionsResponse>({
     queryKey: ["onboarding-sections", operatorId],
@@ -688,7 +777,12 @@ export default function ReviewOnboardingApplicationPage() {
 
         <section className="space-y-5">
           <div className="rounded-2xl border border-[#dbe2de] bg-white p-5">
-            <h3 className="font-brand text-lg font-bold text-[#17201c]">Submitted by partner</h3>
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-brand text-lg font-bold text-[#17201c]">Submitted by partner</h3>
+              {SECTION_DRAFT_FIELDS[selected].length > 0 && sectionsQuery.data?.applicationStatus === "under_review" && (
+                <button type="button" onClick={() => setEditDraftOpen(true)} className="rounded-lg border border-[#cbd5d0] bg-white px-3 py-1.5 text-xs font-bold text-[#32443d] hover:bg-[#edf3f0]">Edit</button>
+              )}
+            </div>
             {SECTION_DRAFT_FIELDS[selected].length === 0 ? (
               <p className="mt-3 text-sm text-[#68716d]">See documents / settlement details below.</p>
             ) : (
@@ -759,10 +853,13 @@ export default function ReviewOnboardingApplicationPage() {
                 <p className="mt-3 text-sm text-[#68716d]">No pending settlement candidate is available.</p>
               ) : (
                 <dl className="mt-3 grid gap-3 md:grid-cols-2">
-                  <div className="rounded-lg border border-[#edf1ef] bg-[#f9fbfa] p-3"><dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">Bank code</dt><dd className="mt-1 text-sm font-semibold text-[#17201c]">{snapshotQuery.data.candidate.bankCode}</dd></div>
+                  <div className="rounded-lg border border-[#edf1ef] bg-[#f9fbfa] p-3"><dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">Bank</dt><dd className="mt-1 text-sm font-semibold text-[#17201c]">{snapshotQuery.data.candidate.bankName || "(unknown bank)"} <span className="font-normal text-[#78817d]">· {snapshotQuery.data.candidate.bankCode}</span></dd></div>
                   <div className="rounded-lg border border-[#edf1ef] bg-[#f9fbfa] p-3"><dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">Account number</dt><dd className="mt-1 text-sm font-semibold text-[#17201c]">{snapshotQuery.data.candidate.accountNumber}</dd></div>
                   <div className="rounded-lg border border-[#edf1ef] bg-[#f9fbfa] p-3 md:col-span-2"><dt className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#78817d]">Resolved account name</dt><dd className="mt-1 text-sm font-semibold text-[#17201c]">{snapshotQuery.data.candidate.accountName}</dd></div>
                 </dl>
+              )}
+              {sectionsQuery.data?.applicationStatus === "under_review" && (
+                <EditSettlementAccount operatorId={operatorId} onSaved={() => { void snapshotQuery.refetch(); void sectionsQuery.refetch() }} />
               )}
             </div>
           )}
@@ -934,6 +1031,18 @@ export default function ReviewOnboardingApplicationPage() {
           version={snapshotQuery.data.version}
           onClose={() => setRejectOpen(false)}
           onSuccess={() => { window.location.href = "/dashboard/operators/onboarding" }}
+        />
+      )}
+
+      {editDraftOpen && snapshotQuery.data && (
+        <EditDraftFieldsModal
+          operatorId={operatorId}
+          sectionLabel={SECTION_LABELS[selected]}
+          fieldKeys={SECTION_DRAFT_FIELDS[selected]}
+          draft={snapshotQuery.data.draft}
+          version={snapshotQuery.data.version}
+          onClose={() => setEditDraftOpen(false)}
+          onSuccess={() => { setEditDraftOpen(false); void snapshotQuery.refetch(); void sectionsQuery.refetch() }}
         />
       )}
     </main>

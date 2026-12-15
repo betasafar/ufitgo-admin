@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { OnboardingInput, SearchableSelect } from "@/components/admin/onboarding-controls"
 
-type Candidate = { accountName: string; bankCode: string; accountNumber: string; status: string }
+type Candidate = { accountName: string; bankCode: string; bankName: string | null; accountNumber: string; status: string }
 type Bank = { code: string; name: string }
 type Preview = { bankCode: string; accountNumber: string; accountName: string }
 
@@ -83,7 +83,7 @@ export function DraftSettlement({ draftId }: { draftId: string }) {
     <p className="text-sm text-gray-600">Choose a bank and enter the 10-digit account number. Check that the account name matches the registered business before saving. Saving an account does not approve it for payouts.</p>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     {notice && <p role="status" className="text-sm text-green-700">{notice}</p>}
-    {candidate && <p className="text-sm">Current: {candidate.accountName} · {candidate.bankCode} · ••••••{candidate.accountNumber.slice(-4)} · {candidate.status.replaceAll("_", " ")}</p>}
+    {candidate && <p className="text-sm">Current: {candidate.accountName} · {candidate.bankName || candidate.bankCode} · ••••••{candidate.accountNumber.slice(-4)} · {candidate.status.replaceAll("_", " ")}</p>}
     <SearchableSelect label="Bank" value={bankCode} disabled={loading || !banks.length} onChange={setBankCode}
       options={[{ value: "", label: "Select a bank" }, ...banks.map((bank) => ({ value: bank.code, label: bank.name }))]} />
     {bankError && <p role="alert" className="text-sm text-red-700">{bankError} <button type="button" className="underline" onClick={() => setBankRetry((n) => n + 1)}>Retry</button></p>}

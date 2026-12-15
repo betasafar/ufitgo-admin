@@ -51,6 +51,7 @@ type PartnerFormState = {
   directorFirstName: string
   directorLastName: string
   contactPersonName: string
+  contactPersonPhone: string
   licenceRelationship: string
   principalName: string
   principalLicence: string
@@ -93,7 +94,7 @@ const initialForm: PartnerFormState = {
   google_maps_url: "",
   cbn_license_verified: false,
   is_premium_partner: false,
-  businessType: "", serviceTypes: [], directorFirstName: "", directorLastName: "", contactPersonName: "",
+  businessType: "", serviceTypes: [], directorFirstName: "", directorLastName: "", contactPersonName: "", contactPersonPhone: "",
   licenceRelationship: "", principalName: "", principalLicence: "", nahconLicenceExpiry: "", principalLicenceExpiry: "",
 }
 
@@ -288,7 +289,7 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
     // Login email can only be changed by a Super Admin, via the dedicated "Change login email"
     // lifecycle action, which keeps sign-in and password-reset records in sync. Never sent here.
     delete payload.email
-    for (const key of ["businessType", "serviceTypes", "directorFirstName", "directorLastName", "contactPersonName",
+    for (const key of ["businessType", "serviceTypes", "directorFirstName", "directorLastName", "contactPersonName", "contactPersonPhone",
       "licenceRelationship", "principalName", "principalLicence", "nahconLicenceExpiry", "principalLicenceExpiry"]) delete payload[key]
     payload.address = form.officeAddress
     payload.nahconId = form.nahconLicense
@@ -406,6 +407,7 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
           {isGuide && <OnboardingPhone label="Phone Number *" country={form.country} value={form.directorPhone} onChange={(value) => updateField("directorPhone", value)} />}
           {!isEdit && <div className="grid gap-4 md:col-span-2 md:grid-cols-2">
             <OnboardingInput label="Contact Person Name" value={form.contactPersonName} maxLength={200} onChange={(event) => updateField("contactPersonName", event.target.value)} />
+            <OnboardingPhone label="Contact Person Phone" country={form.country} value={form.contactPersonPhone} onChange={(value) => updateField("contactPersonPhone", value)} />
             <OnboardingPhone label="Contact Person WhatsApp" country={form.country} value={form.directorWhatsApp} onChange={(value) => updateField("directorWhatsApp", value)} />
           </div>}
           {isEdit && <OnboardingPhone label="Contact Person WhatsApp" country={form.country} value={form.directorWhatsApp} onChange={(value) => updateField("directorWhatsApp", value)} />}
