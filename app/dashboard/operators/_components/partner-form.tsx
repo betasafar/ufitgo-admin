@@ -426,7 +426,7 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
               <h3 className="font-semibold">Your licence or licensed partner</h3>
               <SearchableSelect label="How does your business operate? *" value={form.licenceRelationship}
                 onChange={(value) => updateField("licenceRelationship", value)}
-                options={[{ value: "", label: "Choose an option" }, { value: "direct", label: "We hold our own NAHCON licence" }, { value: "affiliate", label: "We work with a licensed operator" }]} />
+                options={[{ value: "", label: "Choose an option" }, { value: "direct", label: "We hold our own NAHCON licence" }, { value: "affiliate", label: "We work with a licensed operator" }, { value: "tbd", label: "To be determined (licence details not yet known)" }]} />
               {form.licenceRelationship === "direct" && <div className="grid gap-4 md:grid-cols-2">
                 <OnboardingInput label="Your NAHCON Licence Number *" value={form.nahconLicense} maxLength={200} onChange={(event) => updateField("nahconLicense", event.target.value)} />
                 <OnboardingInput label="Your Licence Expiry Date *" type="date" value={form.nahconLicenceExpiry} onChange={(event) => updateField("nahconLicenceExpiry", event.target.value)} />
@@ -437,6 +437,7 @@ export function PartnerForm({ operatorId, draftId }: PartnerFormProps) {
                 <OnboardingInput label="Partner's Licence Expiry Date *" type="date" value={form.principalLicenceExpiry} onChange={(event) => updateField("principalLicenceExpiry", event.target.value)} />
               </div>}
               <p className="text-sm text-gray-600">Record the licence number and expiry date. Supporting licence or approval documents and partnership evidence are optional. Independently verify current licence scope, validity and any affiliation before approval. An affiliate is not a direct licence holder.</p>
+              {form.licenceRelationship === "tbd" && <p role="status" className="text-sm text-amber-700">You can save and finish this draft without licence details. The partner will need an admin to confirm this by discretion, with every item still ticked, before final approval.</p>}
               {expiry && expiry < todayDate && <p role="status" className="text-sm text-amber-700">This expiry date is in the past. You can save the draft, but current authorisation must be confirmed before approval.</p>}
             </div> : (isEdit || form.country === "Other") && <OnboardingInput label="NAHCON licence" value={form.nahconLicense} onChange={(event) => updateField("nahconLicense", event.target.value)} />}
             <SearchableSelect label="Pilgrims Per Year (Capacity)" value={form.capacity} onChange={(value) => updateField("capacity", value)}
