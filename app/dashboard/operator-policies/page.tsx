@@ -5,6 +5,7 @@ import {
   Archive,
   CheckCircle2,
   Clock,
+  Copy,
   Eye,
   FileText,
   PencilLine,
@@ -545,6 +546,17 @@ export default function OperatorPoliciesPage() {
     }
   }
 
+  async function copyDraftPreviewLink(draft: PolicyDraft) {
+    const websiteUrl = (process.env.NEXT_PUBLIC_WEBSITE_URL || "https://www.ufitgo.ng").replace(/\/$/, "");
+    const previewUrl = `${websiteUrl}/policies/operator-drafts/${draft.id}`;
+    try {
+      await navigator.clipboard.writeText(previewUrl);
+      setMessage("Read-only preview link copied. Anyone with the link can read this draft's current wording — it does not grant approval and requires no sign-in. Share it over WhatsApp, email, etc. for the operator's review.");
+    } catch {
+      setMessage("Unable to copy the preview link.");
+    }
+  }
+
   async function revokeDraftAccess(accessId: string) {
     if (!sharing) return;
     const response = await fetch(
@@ -950,6 +962,7 @@ export default function OperatorPoliciesPage() {
                   {["draft", "shared", "operator_review", "approval_invalidated", "admin_review"].includes(draft.status) && <button type="button" onClick={() => openApprovalModal(draft)} className="inline-flex h-10 items-center gap-2 bg-[#0d7d5f] px-3 text-sm font-bold text-white hover:bg-[#0b6b51]"><CheckCircle2 className="size-4" />Record approval</button>}
                   <button type="button" onClick={() => void openDraftPanel(draft, "share")} className="inline-flex h-10 items-center gap-2 border border-[#0d7d5f] px-3 text-sm font-bold text-[#0d7d5f]"><Send className="size-4" />Share</button>
                   {["draft", "shared", "operator_review", "approval_invalidated"].includes(draft.status) && <button type="button" onClick={() => void requestChanges(draft)} className="inline-flex h-10 items-center px-2 text-sm font-bold text-[#215b87] underline">Request changes</button>}
+                  <button type="button" onClick={() => void copyDraftPreviewLink(draft)} aria-label="Copy read-only preview link" title="Copy read-only preview link (no sign-in required)" className="inline-flex size-10 items-center justify-center border border-[#d3dad7] text-[#52605a] hover:border-[#0d7d5f] hover:text-[#0d7d5f]"><Copy className="size-4" /></button>
                   <button type="button" onClick={() => void openDraftPanel(draft, "activity")} aria-label="View activity" title="View activity" className="inline-flex size-10 items-center justify-center border border-[#d3dad7] text-[#52605a] hover:border-[#0d7d5f] hover:text-[#0d7d5f]"><Clock className="size-4" /></button>
                 </div>
               </article>
