@@ -349,6 +349,7 @@ export default function PackagesPage() {
           <table className="min-w-[980px] w-full text-left text-sm">
             <thead className="bg-[#f7f9f8] text-[10px] uppercase tracking-[0.12em] text-[#7b8580]">
               <tr>
+                <th className="w-12 px-5 py-3 text-center">#</th>
                 <th className="w-10 px-5 py-3">
                   <input
                     type="checkbox"
@@ -370,31 +371,36 @@ export default function PackagesPage() {
             <tbody className="divide-y divide-[#edf1ef]">
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-14 text-center text-sm text-[#7b8580]">Loading packages…</td>
+                  <td colSpan={8} className="px-5 py-14 text-center text-sm text-[#7b8580]">Loading packages…</td>
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-14 text-center text-sm text-[#a43229]">{error instanceof Error ? error.message : "Unable to load packages"}</td>
+                  <td colSpan={8} className="px-5 py-14 text-center text-sm text-[#a43229]">{error instanceof Error ? error.message : "Unable to load packages"}</td>
                 </tr>
               ) : packages.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-14 text-center text-sm text-[#7b8580]">
+                  <td colSpan={8} className="px-5 py-14 text-center text-sm text-[#7b8580]">
                     {showsCatalogNotice
                       ? "This partner type doesn't have a product catalog in the package system yet. It'll show up here once that's built."
                       : "No packages match the current filters."}
                   </td>
                 </tr>
               ) : (
-                packages.map((pkg) => {
+                packages.map((pkg, index) => {
                   const capacity = Number(pkg.capacity ?? 0)
                   const booked = Number(pkg.booked ?? 0)
                   const fillPercent = capacity > 0 ? Math.min(Math.round((booked / capacity) * 100), 100) : 0
                   const partnerLabel = (pkg.operatorPartnerType || "tour-operator").replaceAll("-", " ")
                   const isDraft = (pkg.status || "draft") === "draft"
                   const isSelected = selectedIds.has(String(pkg.id))
+                  // Numbering continues across pages (e.g. page 2 of a 20-per-page list starts at 21)
+                  // rather than resetting to 1, so a row's number is a stable position in the full result set.
+                  const rowNumber = ((data?.page ?? page) - 1) * (data?.limit ?? PACKAGES_PAGE_SIZE) + index + 1
+
 
                   return (
                     <tr key={String(pkg.id)} className="cursor-pointer transition-colors hover:bg-[#f7faf9]" onClick={() => window.location.assign(`/dashboard/packages/${pkg.id}`)}>
+                      <td className="px-5 py-4 text-center text-xs font-bold text-[#9aa39e]">{rowNumber}</td>
                       <td className="px-5 py-4" onClick={(event) => event.stopPropagation()}>
                         <input
                           type="checkbox"
