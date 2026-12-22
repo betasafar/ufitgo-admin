@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { FormField } from "@/components/forms/form-field"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
 import { MfaStep } from "@/components/auth/mfa-step"
+import { WakeServices } from "@/components/auth/wake-services"
 import { AuthRequestError, loginAdmin } from "@/lib/auth/client"
 
 interface LoginFormState {
@@ -184,6 +185,8 @@ export function LoginForm() {
           {isSubmitting ? <><LoaderCircle className="size-5 animate-spin" /> Signing in…</> : "Sign in"}
         </Button>
       </form>
+
+      <WakeServices />
 
       <p className="mt-9 text-xs text-[#9ba29f]">
         © {new Date().getFullYear()} UfitGo —{" "}
