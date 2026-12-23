@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { registeredOwnerName, signatoryMatches } from "@/lib/policies/signatory";
 import {
   Archive,
   CheckCircle2,
@@ -149,6 +150,7 @@ export default function OperatorPoliciesPage() {
   const [operators, setOperators] = useState<Operator[]>([]);
   const [kind, setKind] = useState<"operator" | "platform">("operator");
   const [activeTab, setActiveTab] = useState<PolicyWorkspaceTab>("create");
+  const [pendingCorrectionId, setPendingCorrectionId] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -159,7 +161,34 @@ export default function OperatorPoliciesPage() {
       setKind("operator");
       setOperatorId(linkedOperatorId);
     }
+    const linkedCorrection = params.get("correct");
+    if (linkedCorrection) {
+      setActiveTab("published");
+      setPendingCorrectionId(linkedCorrection);
+    }
   }, []);
+
+  // Opens the correction editor for a policy linked from the package review screen.
+  useEffect(() => {
+    if (!pendingCorrectionId) return;
+    const policy = policies.find((item) => item.id === pendingCorrectionId);
+    if (!policy) return;
+    setPendingCorrectionId(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("correct");
+    window.history.replaceState(null, "", url);
+    if (policy.status !== "published") {
+      setMessage("That policy is no longer the published version. Open the latest version from the list to edit it.");
+      return;
+    }
+    setCorrection({
+      policy,
+      title: policy.title,
+      content: policy.content,
+      contentFormat: policy.contentFormat || "plain_text",
+      reason: "",
+    });
+  }, [pendingCorrectionId, policies]);
 
   const selectTab = (tab: PolicyWorkspaceTab) => {
     setActiveTab(tab);
@@ -206,6 +235,12 @@ export default function OperatorPoliciesPage() {
     legalAcknowledged: boolean;
     evidenceNote: string;
   } | null>(null);
+  // The registered business owner the server will require as signatory, loaded when the dialog opens.
+  const [approvalOwner, setApprovalOwner] = useState<{
+    state: "loading" | "ready" | "missing" | "error";
+    name: string;
+  }>({ state: "loading", name: "" });
+  const [ownerNameCopied, setOwnerNameCopied] = useState(false);
   const [recordingApproval, setRecordingApproval] = useState(false);
   const [sharing, setSharing] = useState<{
     mode: "share" | "activity";
@@ -469,8 +504,34 @@ export default function OperatorPoliciesPage() {
     }
   }
 
+  async function loadApprovalOwner(operatorId: number) {
+    try {
+      const response = await fetch(`/api/admin/operator-auth/operators/${operatorId}/dossier`, { cache: "no-store" });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error("Unable to load operator");
+      const name = registeredOwnerName((payload?.data || payload)?.businessOwner);
+      setApprovalOwner(name ? { state: "ready", name } : { state: "missing", name: "" });
+    } catch {
+      setApprovalOwner({ state: "error", name: "" });
+    }
+  }
+
+  async function copyOwnerName() {
+    if (!approvalOwner.name) return;
+    try {
+      await navigator.clipboard.writeText(approvalOwner.name);
+      setOwnerNameCopied(true);
+      window.setTimeout(() => setOwnerNameCopied(false), 2000);
+    } catch {
+      setMessage("Could not copy automatically. Select the name and copy it manually.");
+    }
+  }
+
   function openApprovalModal(draft: PolicyDraft) {
     setMessage(null);
+    setApprovalOwner({ state: "loading", name: "" });
+    setOwnerNameCopied(false);
+    void loadApprovalOwner(draft.operatorId);
     setOutOfBandApproval({
       draftId: draft.id,
       draftTitle: draft.title,
@@ -607,6 +668,10 @@ export default function OperatorPoliciesPage() {
     if (!outOfBandApproval) return;
     if (!outOfBandApproval.signatoryName.trim()) {
       setMessage("Enter the registered business owner's exact legal name.");
+      return;
+    }
+    if (approvalOwner.state === "ready" && !signatoryMatches(outOfBandApproval.signatoryName, approvalOwner.name)) {
+      setMessage(`The signatory must be the registered business owner: ${approvalOwner.name}.`);
       return;
     }
     if (!outOfBandApproval.authorityConfirmed || !outOfBandApproval.legalAcknowledged) {
@@ -1287,13 +1352,39 @@ export default function OperatorPoliciesPage() {
               <button type="button" onClick={() => setOutOfBandApproval(null)} aria-label="Close" className="grid size-11 place-items-center text-[#52605a]"><X className="size-5" /></button>
             </header>
             <div className="space-y-4 px-5 py-5">
+              <div className="border border-[#dbe2de] bg-[#f8faf9] p-3">
+                <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#68716d]">Registered business owner</p>
+                {approvalOwner.state === "loading" && <p className="mt-1 text-sm text-[#68716d]">Loading the registered name…</p>}
+                {approvalOwner.state === "ready" && (
+                  <div className="mt-1 flex items-center justify-between gap-3">
+                    <p className="select-all text-base font-bold text-[#17201c]">{approvalOwner.name}</p>
+                    <div className="flex shrink-0 gap-2">
+                      <button type="button" onClick={() => void copyOwnerName()} className="inline-flex h-9 items-center gap-1.5 border border-[#cbd5d0] bg-white px-3 text-xs font-bold text-[#32443d]">
+                        <Copy className="size-3.5" /> {ownerNameCopied ? "Copied" : "Copy"}
+                      </button>
+                      <button type="button" onClick={() => setOutOfBandApproval({ ...outOfBandApproval, signatoryName: approvalOwner.name })} className="h-9 bg-[#e6f4ee] px-3 text-xs font-bold text-[#0d7d5f]">Use this name</button>
+                    </div>
+                  </div>
+                )}
+                {approvalOwner.state === "missing" && (
+                  <p className="mt-1 text-sm font-semibold text-[#8a6116]">No business owner is on file for this operator. Add the owner's first and last name on the operator's profile before recording an approval.</p>
+                )}
+                {approvalOwner.state === "error" && (
+                  <p className="mt-1 text-sm text-[#68716d]">Could not load the registered name. Copy it from the operator's profile instead.</p>
+                )}
+              </div>
               <label className="block text-sm font-bold text-[#35443e]">Signatory's legal name
                 <input
                   value={outOfBandApproval.signatoryName}
                   onChange={(event) => setOutOfBandApproval({ ...outOfBandApproval, signatoryName: event.target.value })}
-                  placeholder="Must match the registered business owner's exact name"
+                  placeholder={approvalOwner.state === "ready" ? "Paste or type the registered name shown above" : "Must match the registered business owner's exact name"}
                   className="mt-1.5 h-11 w-full border border-[#d3dad7] bg-[#f8faf9] px-3 font-normal outline-none focus:border-[#0d7d5f]"
                 />
+                {approvalOwner.state === "ready" && outOfBandApproval.signatoryName.trim() && (
+                  <span className={`mt-1.5 block text-xs font-semibold ${signatoryMatches(outOfBandApproval.signatoryName, approvalOwner.name) ? "text-[#0d7d5f]" : "text-[#b42318]"}`}>
+                    {signatoryMatches(outOfBandApproval.signatoryName, approvalOwner.name) ? "Matches the registered owner." : "Does not match the registered owner yet."}
+                  </span>
+                )}
               </label>
               <label className="flex items-start gap-2 text-sm leading-6">
                 <input
@@ -1325,7 +1416,7 @@ export default function OperatorPoliciesPage() {
             </div>
             <footer className="flex justify-end gap-3 border-t border-[#dbe2de] px-5 py-4">
               <button type="button" onClick={() => setOutOfBandApproval(null)} className="h-11 px-4 text-sm font-bold text-[#52605a]">Cancel</button>
-              <button type="button" disabled={recordingApproval} onClick={() => void recordOutOfBandApproval()} className="h-11 bg-[#0d7d5f] px-4 text-sm font-bold text-white disabled:opacity-50">{recordingApproval ? "Recording..." : "Record approval"}</button>
+              <button type="button" disabled={recordingApproval || approvalOwner.state === "missing" || (approvalOwner.state === "ready" && !signatoryMatches(outOfBandApproval.signatoryName, approvalOwner.name))} onClick={() => void recordOutOfBandApproval()} className="h-11 bg-[#0d7d5f] px-4 text-sm font-bold text-white disabled:opacity-50">{recordingApproval ? "Recording..." : "Record approval"}</button>
             </footer>
           </div>
         </div>

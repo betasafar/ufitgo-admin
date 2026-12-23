@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import { AppSelect } from "@/components/ui/app-select"
+import { PackagePolicyPicker } from "@/components/packages/package-policy-picker"
 import {
   ArrowLeft,
   Banknote,
@@ -12,6 +13,7 @@ import {
   Clock,
   Loader2,
   Package as PackageIcon,
+  X,
   Percent,
   Save,
   Trash2,
@@ -152,9 +154,18 @@ export default function PackageDetailPage() {
   const [salesStatusSaving, setSalesStatusSaving] = useState(false)
   const [commissionSaving, setCommissionSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [policyDirty, setPolicyDirty] = useState(false)
+  const [notice, setNotice] = useState<{ type: "success" | "error" | "warning"; text: string } | null>(null)
 
-  const load = async () => {
-    setLoading(true)
+  // Surface the outcome of an action where the admin is looking, instead of failing silently.
+  const showNotice = (type: "success" | "error" | "warning", text: string) => {
+    setNotice({ type, text })
+    window.scrollTo({ top: 0, behavior: "smooth" })
+  }
+
+  // `silent` refreshes in the background so the page keeps its place and isn't swapped for a loader.
+  const load = async (silent = false): Promise<PackageDetailRecord | null> => {
+    if (!silent) setLoading(true)
     setError("")
     try {
       const [pkgRes, bookingsRes, commissionsRes] = await Promise.all([
@@ -179,9 +190,11 @@ export default function PackageDetailPage() {
           ? commissionsPayload
           : []
       setCommissions(commissionList)
+      return record
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Unable to load package")
       setPkg(null)
+      return null
     } finally {
       setLoading(false)
     }
@@ -275,9 +288,17 @@ export default function PackageDetailPage() {
       })
       const payload = await response.json()
       if (!response.ok) throw new Error(payload?.details?.message || payload?.message || "Unable to decide review")
-      await load()
+      const refreshed = await load(true)
+      if (decision === "reject") {
+        showNotice("success", "Package returned to the operator for changes. They will see the reason you entered.")
+        setReviewReason("")
+      } else if (refreshed?.status === "active") {
+        showNotice("success", "Package approved and published. It is live and open for bookings.")
+      } else {
+        showNotice("warning", "Package approved, but it is not live yet. A package only goes live once the operator's settlement account is active. Use Activate once it is, or ask the operator to.")
+      }
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "Unable to decide review")
+      showNotice("error", error instanceof Error ? error.message : "Unable to decide review")
     } finally {
       setReviewSaving(false)
     }
@@ -359,6 +380,19 @@ export default function PackageDetailPage() {
 
   return (
     <main className="space-y-6 p-5 sm:p-8">
+      {notice && (
+        <div
+          role={notice.type === "error" ? "alert" : "status"}
+          className={`flex items-start justify-between gap-4 rounded-xl border p-4 text-sm font-semibold ${
+            notice.type === "success" ? "border-[#bfe6d6] bg-[#eaf9f3] text-[#0c6b50]"
+              : notice.type === "warning" ? "border-[#e4c96b] bg-[#fffdf3] text-[#8a6116]"
+                : "border-[#f4d0ca] bg-[#fff0ee] text-[#a43229]"
+          }`}
+        >
+          <span>{notice.text}</span>
+          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss message" className="shrink-0"><X className="size-4" /></button>
+        </div>
+      )}
       <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-start gap-4">
           <Link href="/dashboard/packages" className="mt-1 inline-flex size-10 items-center justify-center rounded-lg border border-[#d9dfdc] bg-white text-[#35443e] hover:bg-[#edf3f0]">
@@ -430,26 +464,27 @@ export default function PackageDetailPage() {
         </dl>
         {pkg.accommodationDetails?.map((hotel, index) => <p key={index} className="mt-3 text-sm">{hotel.city}: {hotel.status === "confirmed" ? hotel.hotelName : "Not confirmed"} {hotel.expectedStandard && `(${hotel.expectedStandard}, expected)`} {hotel.nights && `— ${hotel.nights} nights`} {hotel.roomSharing && `; ${hotel.roomSharing}`} {hotel.substitution && `; ${hotel.substitution}`}</p>)}
         <div className="mt-4 rounded-lg border border-[#d9dfdc] bg-white p-4">
-          {pkg.operatorPolicyVersionId ? (
-            <>
-              <h3 className="font-bold">Assigned policy: {reviewPolicy?.title || "Loading"}</h3>
-              {reviewPolicyError ? <p className="mt-2 text-sm text-[#b2382f]">{reviewPolicyError} Return the package for changes or retry.</p> :
-                <p className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap text-sm">{reviewPolicy?.content || "Loading policy..."}</p>}
-              {reviewPolicyError && pkg.operator?.id && <Link href={`/dashboard/operator-policies?operatorId=${pkg.operator.id}`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-bold text-[#0d7d5f] hover:underline">Manage this operator&apos;s cancellation policies →</Link>}
-            </>
+          {pkg.operator?.id ? (
+            <PackagePolicyPicker
+              packageId={id}
+              operatorId={pkg.operator.id}
+              assignedPolicyId={pkg.operatorPolicyVersionId}
+              locked={isActive}
+              notify={showNotice}
+              onDirtyChange={setPolicyDirty}
+              onAssigned={async () => { await load(true) }}
+            />
           ) : (
-            <>
-              <h3 className="font-bold">Cancellation policy</h3>
-              <p className="mt-2 text-sm text-[#68716d]">No operator-specific policy is assigned to this package. UfitGo&apos;s platform-wide cancellation policy applies by default.</p>
-              {pkg.operator?.id && <Link href={`/dashboard/operator-policies?operatorId=${pkg.operator.id}`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-bold text-[#0d7d5f] hover:underline">Set up a custom cancellation policy for this operator →</Link>}
-            </>
+            <p className="text-sm text-[#68716d]">This package has no operator, so UfitGo&apos;s standard cancellation policy applies.</p>
           )}
+          {reviewPolicyError && <p className="mt-3 text-sm text-[#b2382f]">{reviewPolicyError} Choose another policy above, or return the package for changes.</p>}
         </div>
         <label className="mt-4 block text-sm font-bold">Reason if returning for changes
           <textarea value={reviewReason} maxLength={2000} onChange={(event) => setReviewReason(event.target.value)} className="mt-2 block w-full rounded-lg border border-[#d9dfdc] p-3" />
         </label>
+        {policyDirty && <p className="mt-4 text-sm font-semibold text-[#8a6116]">You selected a different cancellation policy. Press &quot;Assign selected policy&quot; before approving.</p>}
         <div className="mt-4 flex gap-3">
-          <button type="button" disabled={reviewSaving || (Boolean(pkg.operatorPolicyVersionId) && !reviewPolicy)} onClick={() => void decideReview("approve")} className="rounded-lg bg-[#0d7d5f] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Approve and publish</button>
+          <button type="button" disabled={reviewSaving || policyDirty || (Boolean(pkg.operatorPolicyVersionId) && !reviewPolicy)} onClick={() => void decideReview("approve")} className="rounded-lg bg-[#0d7d5f] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Approve and publish</button>
           <button type="button" disabled={reviewSaving || !reviewReason.trim()} onClick={() => void decideReview("reject")} className="rounded-lg border border-[#b2382f] px-4 py-2 text-sm font-bold text-[#b2382f] disabled:opacity-50">Return for changes</button>
         </div>
       </section>}
