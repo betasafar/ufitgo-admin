@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 import { CheckCircle2, Eye, Loader2, PencilLine, ShieldCheck, X } from "lucide-react"
+import { bandLabels, type Band } from "@/components/admin/cancellation-policy-editor"
 
 type OperatorPolicy = {
   id: string
@@ -16,7 +17,27 @@ type OperatorPolicy = {
   publishedAt?: string | null
 }
 
-type PlatformPolicy = { version: number | null; fullText: string; customerSummary: string; publishedAt: string | null }
+type TableKey = "hajj" | "umrah" | "standard"
+type PlatformPolicy = {
+  version: number | null
+  fullText: string
+  customerSummary: string
+  publishedAt: string | null
+  bands: Record<TableKey, Band[]>
+}
+
+const TABLES: Array<{ key: TableKey; label: string }> = [
+  { key: "hajj", label: "Hajj" },
+  { key: "umrah", label: "Umrah" },
+  { key: "standard", label: "Standard (tours and others)" },
+]
+
+// UfitGo's policy holds one refund table per package type; Hajj and Umrah have their own and
+// everything else uses the Standard table.
+function tableForPackage(type?: string): TableKey {
+  const value = (type || "").toLowerCase()
+  return value === "hajj" || value === "umrah" ? value : "standard"
+}
 
 type PreviewTarget =
   | { kind: "default" }
@@ -40,6 +61,7 @@ export function PackagePolicyPicker({
   packageId,
   operatorId,
   assignedPolicyId,
+  packageType,
   locked,
   onAssigned,
   onDirtyChange,
@@ -48,6 +70,7 @@ export function PackagePolicyPicker({
   packageId: string
   operatorId: number | string
   assignedPolicyId?: string | null
+  packageType?: string
   locked: boolean
   onAssigned: () => void | Promise<void>
   /** True while a policy is selected that has not been assigned yet. */
@@ -97,12 +120,14 @@ export function PackagePolicyPicker({
         if (!response.ok || !Array.isArray(payload)) throw new Error("unavailable")
         const current = payload.find((row: { status: string }) => row.status === "published")
         if (!current) throw new Error("none published")
-        if (active) setPlatform({ version: current.version, fullText: current.fullText, customerSummary: current.customerSummary, publishedAt: current.publishedAt })
+        if (active) setPlatform({ version: current.version, fullText: current.fullText, customerSummary: current.customerSummary, publishedAt: current.publishedAt, bands: current.bands })
       })
       .catch(() => { if (active) setPlatformUnavailable(true) })
     return () => { active = false }
   }, [])
 
+  const appliesTable = tableForPackage(packageType)
+  const appliesLabel = TABLES.find((table) => table.key === appliesTable)?.label ?? "Standard"
   const currentKey = assignedPolicyId || DEFAULT_KEY
   const changed = selected !== currentKey
 
@@ -135,7 +160,7 @@ export function PackagePolicyPicker({
     {
       key: DEFAULT_KEY,
       title: "UfitGo standard cancellation policy",
-      meta: platform ? `Default · version ${platform.version ?? "–"}${platform.publishedAt ? ` · published ${formatDate(platform.publishedAt)}` : ""}` : "Default · applies when no operator policy is chosen",
+      meta: `Default · three refund tables (Hajj, Umrah, Standard); this package uses the ${appliesLabel} table${platform ? ` · version ${platform.version ?? "–"}` : ""}${platform?.publishedAt ? ` · published ${formatDate(platform.publishedAt)}` : ""}`,
       target: { kind: "default" },
       recommended: true,
     },
@@ -220,8 +245,35 @@ export function PackagePolicyPicker({
             </header>
             <div className="overflow-y-auto px-5 py-5 text-sm leading-7 text-[#33413a]">
               {preview.kind === "default" ? (
-                platform ? <div className="whitespace-pre-wrap">{platform.fullText || platform.customerSummary}</div>
-                  : <p>{platformUnavailable ? "The standard policy text could not be loaded here. You can read it on the Cancellation policy page." : "Loading…"}</p>
+                platform ? (
+                  <div className="space-y-5">
+                    <p>
+                      Refunds depend on how many days before departure the customer cancels. UfitGo keeps one table per package type;
+                      this package uses the <strong>{appliesLabel}</strong> table.
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {TABLES.map((table) => {
+                        const applies = table.key === appliesTable
+                        return (
+                          <div key={table.key} className={`rounded-xl border p-3 ${applies ? "border-[#0d7d5f] bg-[#f3faf7]" : "border-[#e5ebe8]"}`}>
+                            <p className="text-sm font-bold text-[#17201c]">{table.label}</p>
+                            {applies && <p className="mt-0.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#0d7d5f]">Applies to this package</p>}
+                            <dl className="mt-2 divide-y divide-[#edf1ef] text-xs leading-5">
+                              {bandLabels(platform.bands[table.key] ?? []).map((row) => (
+                                <div key={row.days} className="flex justify-between gap-2 py-1">
+                                  <dt className="text-[#49615b]">{row.days} before</dt>
+                                  <dd className="font-bold text-[#17201c]">{row.refund}</dd>
+                                </div>
+                              ))}
+                            </dl>
+                          </div>
+                        )
+                      })}
+                    </div>
+                    {platform.customerSummary && <p className="font-semibold">{platform.customerSummary}</p>}
+                    {platform.fullText && <div className="whitespace-pre-wrap border-t border-[#edf1ef] pt-4">{platform.fullText}</div>}
+                  </div>
+                ) : <p>{platformUnavailable ? "The standard policy could not be loaded here. You can read it on the Cancellation policy page." : "Loading…"}</p>
               ) : preview.policy.contentFormat === "rich_text" ? (
                 <div dangerouslySetInnerHTML={{ __html: preview.policy.content }} />
               ) : (
@@ -230,7 +282,7 @@ export function PackagePolicyPicker({
             </div>
             <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#dbe2de] px-5 py-4">
               {preview.kind === "default" ? (
-                <Link href="/dashboard/cancellation-policy" target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 border border-[#2c6e9e] px-3 text-sm font-bold text-[#215b87]"><PencilLine className="size-4" /> Edit standard policy</Link>
+                <Link href="/dashboard/cancellation-policy?edit=1" target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 border border-[#2c6e9e] px-3 text-sm font-bold text-[#215b87]"><PencilLine className="size-4" /> Edit standard policy</Link>
               ) : (
                 <Link href={`/dashboard/operator-policies?operatorId=${operatorId}&tab=published&correct=${encodeURIComponent(preview.policy.id)}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 border border-[#2c6e9e] px-3 text-sm font-bold text-[#215b87]"><PencilLine className="size-4" /> Edit this policy</Link>
               )}

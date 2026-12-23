@@ -1133,7 +1133,7 @@ export default function OperatorPoliciesPage() {
                         className="inline-flex h-9 items-center gap-2 border border-[#2c6e9e] px-3 text-sm font-bold text-[#215b87]"
                       >
                         <PencilLine className="size-4" />
-                        Correct wording
+                        Edit policy
                       </button>
                       <button
                         type="button"

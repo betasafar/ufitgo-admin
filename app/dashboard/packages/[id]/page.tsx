@@ -469,6 +469,7 @@ export default function PackageDetailPage() {
               packageId={id}
               operatorId={pkg.operator.id}
               assignedPolicyId={pkg.operatorPolicyVersionId}
+              packageType={pkg.type}
               locked={isActive}
               notify={showNotice}
               onDirtyChange={setPolicyDirty}
