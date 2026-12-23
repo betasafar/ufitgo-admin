@@ -9,9 +9,13 @@ import { RowActionsMenu } from "@/components/ui/row-actions-menu"
 import { BulkDatesDialog } from "@/components/packages/bulk-dates-dialog"
 import { AddVariantDialog, GroupTripDialog } from "@/components/packages/trip-dialogs"
 import { BulkPublishDialog, type PolicyChoice } from "@/components/packages/bulk-publish-dialog"
+import { OrganizeCategoriesDialog } from "@/components/operators/organize-categories-dialog"
+import { AddToCategoryDialog } from "@/components/operators/add-to-category-dialog"
+import { ManageCategoriesDialog } from "@/components/operators/manage-categories-dialog"
+import { OperatorSelect } from "@/components/operators/operator-select"
 import { BULK_ACTIONS, lifecycleActions, planBulkAction, runLifecycleAction, type LifecycleAction } from "@/lib/package-lifecycle"
 import { describeFailures, type DateChanges } from "@/lib/package-bulk"
-import { Banknote, Calendar, Eye, FileText, Loader2, Package as PackageIcon, Pencil, Plus, Search, Sparkles, TicketPercent, Trash2, TriangleAlert, Users, X } from "lucide-react"
+import { Banknote, Calendar, Eye, FileText, Loader2, Package as PackageIcon, Pencil, Plus, Search, Sparkles, Tags, TicketPercent, Trash2, TriangleAlert, Users, X } from "lucide-react"
 
 type PackageRecord = {
   id?: string | number
@@ -26,6 +30,7 @@ type PackageRecord = {
   salesStatus?: string
   variantLabel?: string
   tripGroupId?: string
+  categoryName?: string
   departureDate?: string
   returnDate?: string
   operatorId?: string | number
@@ -72,6 +77,7 @@ function normalizePackage(raw: any): PackageRecord {
     salesStatus: raw?.salesStatus,
     variantLabel: raw?.variantLabel || undefined,
     tripGroupId: raw?.tripGroupId || undefined,
+    categoryName: raw?.category?.name || undefined,
     departureDate: pick(raw?.departureDate, raw?.departure_date),
     returnDate: pick(raw?.returnDate, raw?.return_date),
     operatorId: pick(raw?.operator?.id, raw?.operatorId),
@@ -117,12 +123,13 @@ type PackagesQueryResult = {
 
 const PACKAGES_PAGE_SIZE = 20
 
-async function fetchPackages(params: { search: string; status: string; collection: string; partnerType: string; page: number }): Promise<PackagesQueryResult> {
+async function fetchPackages(params: { search: string; status: string; collection: string; partnerType: string; operatorId: string; page: number }): Promise<PackagesQueryResult> {
   const query = new URLSearchParams({ page: String(params.page), limit: String(PACKAGES_PAGE_SIZE) })
   if (params.search.trim()) query.set("search", params.search.trim())
   if (params.status !== "all") query.set("status", params.status)
   if (params.collection !== "all") query.set("collection", params.collection)
   if (params.partnerType !== "all") query.set("partnerType", params.partnerType)
+  if (params.operatorId) query.set("operatorId", params.operatorId)
 
   const response = await fetch(`/api/admin/operator-auth/packages?${query.toString()}`, { cache: "no-store" })
   const payload = await response.json().catch(() => null)
@@ -150,6 +157,7 @@ export default function PackagesPage() {
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [collectionFilter, setCollectionFilter] = useState("all")
+  const [operatorFilter, setOperatorFilter] = useState("")
   const [partnerFilter, setPartnerFilter] = useState<(typeof partnerTypeOptions)[number]["value"]>("all")
   const [page, setPage] = useState(1)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
@@ -162,6 +170,9 @@ export default function PackagesPage() {
   const [showDatesDialog, setShowDatesDialog] = useState(false)
   const [showGroupDialog, setShowGroupDialog] = useState(false)
   const [showPublishDialog, setShowPublishDialog] = useState(false)
+  const [showCategoriesDialog, setShowCategoriesDialog] = useState(false)
+  const [showAddToCategory, setShowAddToCategory] = useState(false)
+  const [showManageCategories, setShowManageCategories] = useState(false)
   const [variantSource, setVariantSource] = useState<PackageRecord | null>(null)
 
   useEffect(() => {
@@ -182,15 +193,15 @@ export default function PackagesPage() {
     return () => window.clearTimeout(timer)
   }, [search])
 
-  useEffect(() => setPage(1), [debouncedSearch, statusFilter, collectionFilter, partnerFilter])
+  useEffect(() => setPage(1), [debouncedSearch, statusFilter, collectionFilter, partnerFilter, operatorFilter])
 
   // The selectable set changes whenever the underlying page/filter/search changes, so a stale
   // selection referring to rows no longer on screen would be confusing — clear it alongside.
-  useEffect(() => setSelectedIds(new Set()), [debouncedSearch, statusFilter, collectionFilter, partnerFilter, page])
+  useEffect(() => setSelectedIds(new Set()), [debouncedSearch, statusFilter, collectionFilter, partnerFilter, operatorFilter, page])
 
   const { data, isLoading, isFetching, error, refetch } = useQuery<PackagesQueryResult>({
-    queryKey: ["packages", debouncedSearch, statusFilter, collectionFilter, partnerFilter, page],
-    queryFn: () => fetchPackages({ search: debouncedSearch, status: statusFilter, collection: collectionFilter, partnerType: partnerFilter, page }),
+    queryKey: ["packages", debouncedSearch, statusFilter, collectionFilter, partnerFilter, operatorFilter, page],
+    queryFn: () => fetchPackages({ search: debouncedSearch, status: statusFilter, collection: collectionFilter, partnerType: partnerFilter, operatorId: operatorFilter, page }),
     placeholderData: (previous) => previous,
   })
 
@@ -416,6 +427,7 @@ export default function PackagesPage() {
         <button type="button" onClick={() => void refetch()} className="inline-flex items-center justify-center rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">
           Refresh
         </button>
+          <button type="button" onClick={() => setShowManageCategories(true)} className="inline-flex items-center gap-2 rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]"><Tags className="size-4" /> Manage categories</button>
           <button type="button" onClick={() => window.location.assign("/dashboard/packages/templates")} className="inline-flex items-center gap-2 rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]"><FileText className="size-4" /> Manage templates</button>
           <button type="button" onClick={() => window.location.assign("/dashboard/packages/import")} className="inline-flex items-center gap-2 rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]"><Sparkles className="size-4" /> Import with AI</button>
           <button type="button" onClick={() => window.location.assign("/dashboard/packages/create")} className="inline-flex items-center gap-2 rounded-lg bg-[#0d7d5f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0b6b51]"><Plus className="size-4" /> Create package</button>
@@ -492,6 +504,7 @@ export default function PackagesPage() {
                 { value: "all", label: "All statuses" },
               ]}
             />
+            <div className="w-full sm:w-64"><OperatorSelect value={operatorFilter} onChange={setOperatorFilter} allowAll hideLabel label="Filter by operator" /></div>
             <AppSelect value={collectionFilter} onValueChange={setCollectionFilter} className="w-52" options={collectionOptions.map((option) => ({ value: option.value, label: option.label }))} />
           </div>
         </div>
@@ -526,6 +539,8 @@ export default function PackagesPage() {
                 }
               })}
             />
+            <button type="button" disabled={bulkBusy || !sameOperatorSelected} title={sameOperatorSelected ? undefined : "Choose packages from one operator"} onClick={() => setShowAddToCategory(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0d7d5f] px-4 text-sm font-bold text-white hover:bg-[#0b6b51] disabled:opacity-50">Add to category…</button>
+            <button type="button" disabled={bulkBusy || !sameOperatorSelected} title={sameOperatorSelected ? undefined : "Choose packages from one operator"} onClick={() => setShowCategoriesDialog(true)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#0d7d5f] bg-white px-4 text-sm font-bold text-[#0d7d5f] hover:bg-[#f2fbf7] disabled:opacity-50">Auto-organise…</button>
             <button type="button" disabled={bulkBusy || !canPublish} title={!sameOperatorSelected ? "Publish packages from one operator at a time" : publishable.length === 0 ? "These packages are already live or approved" : undefined} onClick={() => setShowPublishDialog(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0d7d5f] px-4 text-sm font-bold text-white hover:bg-[#0b6b51] disabled:opacity-50">Publish…</button>
             <button type="button" disabled={bulkBusy || selectedCount < 2 || !sameOperatorSelected} title={selectedCount < 2 ? "Select at least two packages" : !sameOperatorSelected ? "Packages must belong to the same operator" : undefined} onClick={() => setShowGroupDialog(true)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#0d7d5f] bg-white px-4 text-sm font-bold text-[#0d7d5f] hover:bg-[#f2fbf7] disabled:opacity-50">Group as trip</button>
             {anySelectedGrouped && <button type="button" disabled={bulkBusy} onClick={() => void ungroupSelected()} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#d9dfdc] bg-white px-4 text-sm font-bold text-[#36413d] hover:bg-[#f7f9f8] disabled:opacity-50">Ungroup</button>}
@@ -607,7 +622,7 @@ export default function PackagesPage() {
                           <span className="grid size-10 place-items-center rounded-full bg-[#eaf9f3] text-[#0d7d5f]"><PackageIcon className="size-4" /></span>
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-bold text-[#17201c]">{pkg.title || "Untitled package"}</span>
-                            <span className="mt-0.5 block text-xs uppercase tracking-[0.06em] text-[#72807b]">{(pkg.type || "package").replaceAll("_", " ")}{pkg.variantLabel && <span className="ml-2 rounded bg-[#fff4d6] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#8a5b00]">{pkg.variantLabel}</span>}{pkg.tripGroupId && !pkg.variantLabel && <span className="ml-2 rounded bg-[#eef3f1] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#52605a]">Grouped</span>}</span>
+                            <span className="mt-0.5 block text-xs uppercase tracking-[0.06em] text-[#72807b]">{(pkg.type || "package").replaceAll("_", " ")}{pkg.categoryName && <span className="ml-2 rounded bg-[#e3f6ec] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#0c6b50]">{pkg.categoryName}</span>}{pkg.variantLabel && <span className="ml-2 rounded bg-[#fff4d6] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#8a5b00]">{pkg.variantLabel}</span>}{pkg.tripGroupId && !pkg.variantLabel && <span className="ml-2 rounded bg-[#eef3f1] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#52605a]">Grouped</span>}</span>
                           </span>
                         </div>
                       </td>
@@ -674,6 +689,27 @@ export default function PackagesPage() {
             </div>
           </div>
         </div>
+      )}
+      {showManageCategories && (
+        <ManageCategoriesDialog initialOperatorId={operatorFilter || undefined} onClose={() => setShowManageCategories(false)} onChanged={() => void refetch()} />
+      )}
+      {showAddToCategory && sameOperatorSelected && selectedPackages.length > 0 && (
+        <AddToCategoryDialog
+          operatorId={String(selectedPackages[0].operatorId)}
+          operatorName={selectedPackages[0].operatorName || "this operator"}
+          packageIds={selectedPackages.map((pkg) => Number(pkg.id))}
+          onCancel={() => setShowAddToCategory(false)}
+          onDone={(message) => { setShowAddToCategory(false); setRowNotice({ tone: "ok", text: message }); setSelectedIds(new Set()); void refetch() }}
+        />
+      )}
+      {showCategoriesDialog && sameOperatorSelected && selectedPackages.length > 0 && (
+        <OrganizeCategoriesDialog
+          operatorId={String(selectedPackages[0].operatorId)}
+          operatorName={selectedPackages[0].operatorName || "this operator"}
+          packageIds={selectedPackages.map((pkg) => Number(pkg.id))}
+          onCancel={() => setShowCategoriesDialog(false)}
+          onDone={(message) => { setShowCategoriesDialog(false); setRowNotice({ tone: "ok", text: message }); setSelectedIds(new Set()); void refetch() }}
+        />
       )}
       {showPublishDialog && canPublish && (
         <BulkPublishDialog
