@@ -1,3 +1,4 @@
+import { DirectBankPreparationPanel } from "@/components/admin/direct-bank-preparation-panel"
 import { HeldOperatorWithdrawals } from "@/components/admin/held-operator-withdrawals"
 import { PaystackFeesPanel } from "@/components/admin/paystack-fees-panel"
 import { SettlementAccountProtectionGuide } from "@/components/admin/settlement-account-protection-guide"
@@ -20,6 +21,7 @@ export default async function SettlementPolicyPage() {
         </p>
       </header>
       <SettlementPolicyPanel />
+      <DirectBankPreparationPanel />
       <WithdrawalSettingsPanel />
       <HeldOperatorWithdrawals />
       <PaystackFeesPanel />

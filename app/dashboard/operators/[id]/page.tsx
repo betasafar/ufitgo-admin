@@ -41,6 +41,7 @@ import {
 import { OperatorReviewsAdminPanel } from "@/components/calls/operator-reviews-admin-panel"
 import { OperatorDocumentContacts } from "@/components/operators/operator-document-contacts"
 import { OperatorPayoutAccount } from "@/components/operators/operator-payout-account"
+import { OperatorPaymentReadiness } from "@/components/operators/operator-payment-readiness"
 import { OperatorChangeHistory } from "@/components/operators/operator-change-history"
 import { OperatorLifecycleActions } from "@/components/operators/operator-lifecycle-actions"
 import { OperatorEmailChangeAction } from "@/components/operators/operator-email-change-action"
@@ -1639,7 +1640,12 @@ export default function OperatorDetailPage() {
         </section>
       )}
 
-      {activeTab === "payout" && <OperatorPayoutAccount operatorId={String(operatorId)} />}
+      {activeTab === "payout" && (
+        <div className="space-y-6">
+          <OperatorPaymentReadiness operatorId={String(operatorId)} />
+          <OperatorPayoutAccount operatorId={String(operatorId)} />
+        </div>
+      )}
 
       {activeTab === "history" && <OperatorChangeHistory operatorId={String(operatorId)} />}
 
