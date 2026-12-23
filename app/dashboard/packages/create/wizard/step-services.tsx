@@ -10,7 +10,7 @@ export function StepServices({ state }: { state: PackageFormState }) {
     selectedInclusionIds, setSelectedInclusionIds, inclusionsNote, setInclusionsNote, inclusionsOverride, setInclusionsOverride,
     form, update,
     airline, setAirline, routingConfirmed, setRoutingConfirmed, routingText, setRoutingText, servicesExtra, setServicesExtra,
-    accommodationDetails, setAccommodationDetails,
+    accommodationDetails, setAccommodationDetails, mealPlanMeals, setMealPlanMeals, mealPlanNote, setMealPlanNote,
     selectedRoomSharingIds, setSelectedRoomSharingIds, accommodationExtra, setAccommodationExtra,
   } = state;
 
@@ -73,6 +73,17 @@ export function StepServices({ state }: { state: PackageFormState }) {
             {ROOM_SHARING_OPTIONS.map((option) => (
               <CheckboxRow key={option.id} label={option.label} checked={selectedRoomSharingIds.includes(option.id)} onChange={() => toggleRoomSharing(option.id)} />
             ))}
+          </div>
+        </div>
+        <div>
+          <p className="text-sm font-semibold text-[#52605a]">Meals included</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            {[["breakfast", "Breakfast"], ["iftar", "Iftar"], ["sahur", "Sahur"]].map(([id, label]) => (
+              <CheckboxRow key={id} label={label} checked={mealPlanMeals.includes(id)} onChange={() => setMealPlanMeals(mealPlanMeals.includes(id) ? mealPlanMeals.filter((m) => m !== id) : [...mealPlanMeals, id])} />
+            ))}
+          </div>
+          <div className="mt-2">
+            <Field label="Meal note (optional)" value={mealPlanNote} onChange={setMealPlanNote} />
           </div>
         </div>
         <TextAreaField label="Other accommodation notes (optional)" value={accommodationExtra} onChange={setAccommodationExtra} rows={2} />

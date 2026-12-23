@@ -60,6 +60,8 @@ export function usePackageForm() {
   const [operatorPolicies, setOperatorPolicies] = useState<any[]>([]);
   const [operatorId, setOperatorId] = useState("");
   const [accommodationDetails, setAccommodationDetails] = useState<Accommodation[]>([]);
+  const [mealPlanMeals, setMealPlanMeals] = useState<string[]>([]);
+  const [mealPlanNote, setMealPlanNote] = useState("");
   const [selectedSplit, setSelectedSplit] = useState<number | null>(null);
   const [splitEdited, setSplitEdited] = useState(false);
   const [existingSplit, setExistingSplit] = useState<number | null>(null);
@@ -193,9 +195,15 @@ export function usePackageForm() {
             : null);
           setOperatorId(String(pkg?.operator?.id || pkg?.operatorId || ""));
           setBookedSlots(Number(pkg?.booked || 0));
-          setAccommodationDetails(Array.isArray(pkg?.accommodationDetails) ? pkg.accommodationDetails.map((item: Accommodation & { nights?: string | number }) => ({
-            ...item, nights: item.nights == null ? "" : String(item.nights),
+          setAccommodationDetails(Array.isArray(pkg?.accommodationDetails) ? pkg.accommodationDetails.map((item: Omit<Accommodation, "nights" | "stars" | "walkMinutes"> & { nights?: string | number; stars?: string | number; walkMinutes?: string | number }) => ({
+            ...item,
+            nights: item.nights == null ? "" : String(item.nights),
+            stars: item.stars == null ? "" : String(item.stars),
+            walkMinutes: item.walkMinutes == null ? "" : String(item.walkMinutes),
           })) : []);
+          const savedMeals = pkg?.mealPlan;
+          setMealPlanMeals(Array.isArray(savedMeals?.meals) ? savedMeals.meals : []);
+          setMealPlanNote(typeof savedMeals?.note === "string" ? savedMeals.note : "");
           setDatesConfirmed(Boolean(pkg?.departureDate) || !(pkg?.expectedDepartureStart || pkg?.expectedDepartureEnd));
 
           const pkgType = (pkg?.type || "umrah") as PackageWizardType;
@@ -522,9 +530,10 @@ export function usePackageForm() {
       return;
     }
     if (accommodationDetails.some((item) => !item.city.trim() ||
-      (item.status === "confirmed" && !item.hotelName?.trim()) ||
+      (item.status === "confirmed" && !item.noHotel && !item.hotelName?.trim()) ||
+      (item.walkMinutes && (!Number.isInteger(Number(item.walkMinutes)) || Number(item.walkMinutes) < 1 || Number(item.walkMinutes) > 120)) ||
       (item.nights && (!Number.isInteger(Number(item.nights)) || Number(item.nights) < 1 || Number(item.nights) > 365)))) {
-      setError("Each hotel needs a city, a name if confirmed, and a valid number of nights.");
+      setError("Each hotel needs a city, a name if confirmed, valid walking minutes and a valid number of nights.");
       return;
     }
     if (ageRule && (!form.departureDate || !Number.isInteger(Number(ageRule.infantAge)) ||
@@ -545,13 +554,20 @@ export function usePackageForm() {
     body.append("accommodation", composedForm.accommodation);
     const hotels = accommodationDetails.map((item) => ({
       city: item.city.trim(), status: item.status,
-      ...(item.hotelName?.trim() ? { hotelName: item.hotelName.trim() } : {}),
+      ...(item.noHotel ? { noHotel: true } : {}),
+      ...(!item.noHotel && item.hotelName?.trim() ? { hotelName: item.hotelName.trim() } : {}),
+      ...(!item.noHotel && item.stars ? { stars: Number(item.stars) } : {}),
+      ...(!item.noHotel && item.walkMinutes ? { walkMinutes: Number(item.walkMinutes) } : {}),
       ...(item.expectedStandard?.trim() ? { expectedStandard: item.expectedStandard.trim() } : {}),
       ...(item.nights ? { nights: Number(item.nights) } : {}),
       ...(item.roomSharing?.trim() ? { roomSharing: item.roomSharing.trim() } : {}),
       ...(item.substitution?.trim() ? { substitution: item.substitution.trim() } : {}),
     }));
     body.append("accommodationDetails", JSON.stringify(hotels));
+    const mealPlan = mealPlanMeals.length
+      ? { meals: mealPlanMeals, ...(mealPlanNote.trim() ? { note: mealPlanNote.trim() } : {}) }
+      : null;
+    if (mealPlan) body.append("mealPlan", JSON.stringify(mealPlan));
     body.append("servicesDisclosure", composedForm.servicesDisclosure);
     body.append("priceBasis", form.priceBasis);
     body.append("exclusions", form.exclusions);
@@ -621,6 +637,7 @@ export function usePackageForm() {
             body: JSON.stringify({
               ...editBodyWithoutStatus,
               accommodationDetails: hotels,
+              mealPlan,
               price: editPrice,
               duration: form.duration ? Number(form.duration) : null,
               capacity: form.capacity ? Number(form.capacity) : null,
@@ -675,6 +692,7 @@ export function usePackageForm() {
     editId, isEdit, step, setStep, lifecycle, applyLifecycleChange,
     operators, operatorPolicies, operatorId, setOperatorId,
     accommodationDetails, setAccommodationDetails,
+    mealPlanMeals, setMealPlanMeals, mealPlanNote, setMealPlanNote,
     selectedSplit, setSelectedSplit, splitEdited, setSplitEdited, existingSplit,
     ageRule, setAgeRule,
     datesConfirmed: datesConfirmedRaw, setDatesConfirmed,
