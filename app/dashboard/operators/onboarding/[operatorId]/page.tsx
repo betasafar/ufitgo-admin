@@ -73,6 +73,9 @@ type ReviewSnapshot = {
   draft: Record<string, unknown>
   documents: Array<{ id: string; type: string; uploadedAt: string }>
   candidate: { id: string; bankCode: string; bankName: string | null; accountNumber: string; accountName: string; resolvedAt: string } | null
+  /** True once the application has been approved or rejected: it can be read but not changed. */
+  readOnly?: boolean
+  status?: string
 }
 
 function sectionStatusTone(status: Section["status"]) {
@@ -727,8 +730,17 @@ export default function ReviewOnboardingApplicationPage() {
     primaryAction = () => setApproveOpen(true)
   }
 
+  const readOnly = Boolean(snapshotQuery.data?.readOnly)
+
   return (
     <main className="space-y-6 p-5 sm:p-8">
+      {readOnly && (
+        <div role="status" className="rounded-xl border border-[#d9dfdc] bg-white p-4 text-sm font-semibold text-[#49615b]">
+          This application was {snapshotQuery.data?.status === "rejected" ? "rejected" : "approved"}, so it is shown for reference only. Nothing here can be changed.
+          {" "}<Link href={`/dashboard/operators/${operatorId}`} className="font-bold text-[#0d7d5f] hover:underline">Back to the partner profile</Link>
+        </div>
+      )}
+      <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
       <div>
         <Link href="/dashboard/operators/onboarding" className="text-sm font-semibold text-[#07845f] hover:underline">Partner onboarding / {companyName}</Link>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
@@ -1079,6 +1091,7 @@ export default function ReviewOnboardingApplicationPage() {
           onSuccess={() => { setEditDraftOpen(false); void snapshotQuery.refetch(); void sectionsQuery.refetch() }}
         />
       )}
+      </fieldset>
     </main>
   )
 }
