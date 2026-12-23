@@ -1,10 +1,10 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Info, Loader2, Plus, Trash2, X } from "lucide-react"
 
 type TableKey = "hajj" | "umrah" | "standard"
-type Band = { minDaysBefore: number; refundPercent: number }
+export type Band = { minDaysBefore: number; refundPercent: number }
 type Version = {
   id: string
   version: number | null
@@ -69,6 +69,8 @@ export function CancellationPolicyEditor() {
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const [helpOpen, setHelpOpen] = useState(false)
+  const autoEditHandled = useRef(false)
+  const [focusDraft, setFocusDraft] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -121,6 +123,32 @@ export function CancellationPolicyEditor() {
 
   const inputClass = "w-20 rounded-lg border border-[#cbd5d0] px-2 py-1.5 text-sm"
 
+  // "?edit=1" (from the package review screen) goes straight to editing: reuse the open draft,
+  // or start a new version from the published one. Nothing changes for customers until a
+  // different admin publishes it.
+  useEffect(() => {
+    if (!versions || autoEditHandled.current) return
+    const params = new URLSearchParams(window.location.search)
+    if (params.get("edit") !== "1") return
+    autoEditHandled.current = true
+    const url = new URL(window.location.href)
+    url.searchParams.delete("edit")
+    window.history.replaceState(null, "", url)
+    setFocusDraft(true)
+    if (!draft && published) {
+      void run(() => request("/versions", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: body(published),
+      }), "You are now editing a new version of the policy. It stays a draft until a different admin publishes it.")
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [versions])
+
+  useEffect(() => {
+    if (!focusDraft || !draft) return
+    document.getElementById("policy-draft")?.scrollIntoView({ behavior: "smooth", block: "start" })
+    setFocusDraft(false)
+  }, [focusDraft, draft])
+
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-2">
@@ -142,19 +170,20 @@ export function CancellationPolicyEditor() {
           <div className="mt-4 grid gap-3 md:grid-cols-3">
             {TABLES.map((table) => <PolicyTable key={table.key} title={table.label} bands={published.bands[table.key]} />)}
           </div>
+          {!draft ? <p className="mt-4 text-xs text-[#68716d]">To change these tables, start a new version, edit the draft, then have a different admin publish it.</p> : null}
           {!draft ? (
             <button type="button" disabled={busy} onClick={() => void run(() => request("/versions", {
               method: "POST", headers: { "Content-Type": "application/json" }, body: body(published),
             }), "Draft created from the published version.")}
               className="mt-4 rounded-lg bg-[#07845f] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
-              Start a new version
+              Edit policy (starts a new version)
             </button>
           ) : null}
         </section>
       ) : null}
 
       {draft ? (
-        <section className="space-y-5 rounded-2xl border border-[#f1e0a9] bg-[#fffdf5] p-5">
+        <section id="policy-draft" className="space-y-5 rounded-2xl border border-[#f1e0a9] bg-[#fffdf5] p-5">
           <div>
             <h2 className="font-brand text-lg font-bold text-[#17201c]">Draft</h2>
             <p className="mt-1 text-xs text-[#68716d]">Started by {draft.createdBy} · last edited by {draft.updatedBy}. A different admin must publish it.</p>
