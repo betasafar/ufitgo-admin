@@ -72,8 +72,9 @@ export function OperatorPaymentReadiness({ operatorId }: { operatorId: string })
       {readiness && (
         <>
           <p className={`mt-4 rounded-lg p-3 text-sm font-semibold ${readiness.ready ? "bg-[#eaf9f3] text-[#0c6b50]" : "bg-[#fff8e6] text-[#8a6116]"}`}>
-            {readiness.mode ? `Current routing: ${MODE_LABEL[readiness.mode]}. ` : ""}
-            {readiness.ready ? "This partner is ready, so approved packages can go live." : readiness.reason}
+            {readiness.ready
+              ? `${readiness.mode ? `Current routing: ${MODE_LABEL[readiness.mode]}. ` : ""}This partner is ready, so approved packages can go live.`
+              : readiness.reason}
           </p>
           <ul className="mt-4 divide-y divide-[#edf1ef] rounded-xl border border-[#edf1ef]">
             {RAILS.map((rail) => {

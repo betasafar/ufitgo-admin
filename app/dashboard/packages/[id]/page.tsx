@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import { AppSelect } from "@/components/ui/app-select"
 import { PackagePolicyPicker } from "@/components/packages/package-policy-picker"
+import { resolveEffectiveCommission, type CommissionRule } from "@/lib/commissions"
 import { fetchReadiness, type Readiness } from "@/components/operators/operator-payment-readiness"
 import {
   ArrowLeft,
@@ -103,12 +104,7 @@ type BookingRecord = {
   status?: string
 }
 
-type CommissionOption = {
-  id: number
-  name?: string
-  type?: string
-  value?: number | string
-}
+type CommissionOption = CommissionRule
 
 function formatDate(value?: string) {
   if (!value) return "TBD"
@@ -156,6 +152,7 @@ export default function PackageDetailPage() {
   const [commissionSaving, setCommissionSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [policyDirty, setPolicyDirty] = useState(false)
+  const [commissionsLoaded, setCommissionsLoaded] = useState(false)
   const [readiness, setReadiness] = useState<Readiness | null>(null)
   const [notice, setNotice] = useState<{ type: "success" | "error" | "warning"; text: string } | null>(null)
 
@@ -192,6 +189,7 @@ export default function PackageDetailPage() {
           ? commissionsPayload
           : []
       setCommissions(commissionList)
+      setCommissionsLoaded(commissionsRes.ok)
       return record
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Unable to load package")
@@ -394,6 +392,7 @@ export default function PackageDetailPage() {
   const capacity = Number(pkg.capacity ?? 0)
   const booked = Number(pkg.booked ?? 0)
   const isActive = pkg.status === "active"
+  const effectiveCommission = commissionsLoaded ? resolveEffectiveCommission(commissions, id, pkg.operator?.id) : null
   const isSalesPaused = pkg.salesStatus === "paused"
 
   return (
@@ -505,6 +504,12 @@ export default function PackageDetailPage() {
                 {readiness.reason} Approving will approve the package, but it will stay offline until that is fixed.{" "}
                 {pkg.operator?.id && <Link href={`/dashboard/operators/${pkg.operator.id}?tab=payout`} target="_blank" rel="noopener noreferrer" className="font-bold text-[#0d7d5f] hover:underline">Open the partner&apos;s Payout account tab →</Link>}
               </p>
+        )}
+        {effectiveCommission && (
+          <p className={`mt-4 rounded-lg p-3 text-sm font-semibold ${effectiveCommission.warning ? "bg-[#fff8e6] text-[#8a6116]" : "bg-[#f1f5f3] text-[#32443d]"}`}>
+            UfitGo&apos;s commission on this package: {effectiveCommission.label}.
+            {effectiveCommission.warning && <> {effectiveCommission.warning}{" "}<Link href="/dashboard/commissions" target="_blank" rel="noopener noreferrer" className="font-bold text-[#0d7d5f] hover:underline">Open Commissions →</Link></>}
+          </p>
         )}
         <label className="mt-4 block text-sm font-bold">Reason if returning for changes
           <textarea value={reviewReason} maxLength={2000} onChange={(event) => setReviewReason(event.target.value)} className="mt-2 block w-full rounded-lg border border-[#d9dfdc] p-3" />
