@@ -15,7 +15,7 @@ export type SectionConfig = {
   type?: "hajj" | "umrah"
   season?: "ramadan"
   seasonYear?: number
-  /** A short vertical list (the default for Hajj and Ramadan) or a carousel of cards. */
+  /** A short vertical list (the default for Hajj) or a carousel of cards (the default for Ramadan and Featured). */
   layout?: "list" | "carousel"
   /** Carousel only: the most automatic picks one operator may fill. Hand-picked packages are exempt. */
   maxPerOperator?: number
