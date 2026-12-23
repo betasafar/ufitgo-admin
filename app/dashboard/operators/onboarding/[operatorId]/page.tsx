@@ -740,14 +740,13 @@ export default function ReviewOnboardingApplicationPage() {
           {" "}<Link href={`/dashboard/operators/${operatorId}`} className="font-bold text-[#0d7d5f] hover:underline">Back to the partner profile</Link>
         </div>
       )}
-      <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
       <div>
         <Link href="/dashboard/operators/onboarding" className="text-sm font-semibold text-[#07845f] hover:underline">Partner onboarding / {companyName}</Link>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
           <h1 className="font-brand text-3xl font-bold text-[#17201c]">Review application</h1>
           <div className="flex items-center gap-2">
             {summary && <span className="hidden text-sm font-semibold text-[#49615b] sm:inline">{summary.approved} of {summary.total} sections approved</span>}
-            <div className="relative">
+            {!readOnly && <div className="relative">
               <button
                 type="button"
                 onClick={() => setMoreMenuOpen((value) => !value)}
@@ -767,8 +766,8 @@ export default function ReviewOnboardingApplicationPage() {
                   </button>
                 </div>
               )}
-            </div>
-            <button
+            </div>}
+            {!readOnly && <button
               type="button"
               disabled={!primaryAction}
               onClick={() => primaryAction?.()}
@@ -780,7 +779,7 @@ export default function ReviewOnboardingApplicationPage() {
               }`}
             >
               {primaryLabel}
-            </button>
+            </button>}
           </div>
         </div>
       </div>
@@ -912,6 +911,7 @@ export default function ReviewOnboardingApplicationPage() {
         </section>
 
         <aside className="h-fit space-y-4 rounded-2xl border border-[#dbe2de] bg-white p-5">
+          <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-4 border-0 p-0">
           <div className="flex items-center justify-between gap-3">
             <h3 className="font-brand text-lg font-bold text-[#17201c]">{SECTION_LABELS[selected]}</h3>
             <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] ${sectionStatusTone(currentSection?.status || "pending")}`}>
@@ -1043,6 +1043,7 @@ export default function ReviewOnboardingApplicationPage() {
               </button>
             )}
           </div>
+          </fieldset>
         </aside>
       </div>
 
@@ -1091,7 +1092,6 @@ export default function ReviewOnboardingApplicationPage() {
           onSuccess={() => { setEditDraftOpen(false); void snapshotQuery.refetch(); void sectionsQuery.refetch() }}
         />
       )}
-      </fieldset>
     </main>
   )
 }
