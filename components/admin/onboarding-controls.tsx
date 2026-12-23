@@ -18,8 +18,10 @@ export function OnboardingInput({ label, ...props }: InputHTMLAttributes<HTMLInp
 }
 
 type Option = { value: string; label: string }
-export function SearchableSelect({ label, value, options, onChange, disabled = false }: {
+// With onSearch the parent supplies already-filtered options (for long lists searched on the server).
+export function SearchableSelect({ label, value, options, onChange, disabled = false, onSearch, placeholder, emptyText, labelClassName, inputClassName }: {
   label: string; value: string; options: readonly Option[]; onChange: (value: string) => void; disabled?: boolean;
+  onSearch?: (query: string) => void; placeholder?: string; emptyText?: string; labelClassName?: string; inputClassName?: string;
 }) {
   const id = useId()
   const [open, setOpen] = useState(false)
@@ -27,11 +29,11 @@ export function SearchableSelect({ label, value, options, onChange, disabled = f
   const [searching, setSearching] = useState(false)
   const [active, setActive] = useState(0)
   const list = useRef<HTMLUListElement>(null)
-  const filtered = options.filter((option) => option.label.toLowerCase().includes(query.trim().toLowerCase()))
+  const filtered = onSearch ? [...options] : options.filter((option) => option.label.toLowerCase().includes(query.trim().toLowerCase()))
   const expanded = open && !disabled
   const selected = options.find((option) => option.value === value)
   const show = () => {
-    setOpen(true); setQuery(""); setSearching(false)
+    setOpen(true); setQuery(""); setSearching(false); onSearch?.("")
     setActive(Math.max(0, options.findIndex((option) => option.value === value)))
   }
   const choose = (option: Option) => { onChange(option.value); setOpen(false); setQuery("") }
@@ -39,16 +41,16 @@ export function SearchableSelect({ label, value, options, onChange, disabled = f
   useEffect(() => { if (expanded) list.current?.children[active]?.scrollIntoView?.({ block: "nearest" }) }, [active, expanded])
   useEffect(() => { if (disabled) { setOpen(false); setQuery("") } }, [disabled])
   return <div className="relative min-w-0">
-    <label htmlFor={id} className={onboardingLabelClass}><FieldLabel label={label} /></label>
+    <label htmlFor={id} className={labelClassName ?? onboardingLabelClass}><FieldLabel label={label} /></label>
     <div className="relative">
       <input id={id} role="combobox" aria-autocomplete="list" aria-expanded={expanded}
         aria-controls={`${id}-options`} aria-activedescendant={expanded && filtered[active] ? `${id}-${active}` : undefined}
-        autoComplete="off" disabled={disabled} placeholder={expanded ? "Type to search..." : "Select an option"}
-        className={`${onboardingInputClass} pr-10`}
+        autoComplete="off" disabled={disabled} placeholder={expanded ? "Type to search..." : placeholder ?? "Select an option"}
+        className={`${inputClassName ?? onboardingInputClass} pr-10`}
         value={expanded && searching ? query : selected?.label ?? value}
         onFocus={show} onFocusCapture={(event) => event.currentTarget.select()}
         onClick={() => { if (!open) show() }} onBlur={() => { setOpen(false); setQuery("") }}
-        onChange={(event) => { setQuery(event.target.value); setSearching(true); setActive(0); setOpen(true) }}
+        onChange={(event) => { setQuery(event.target.value); setSearching(true); setActive(0); setOpen(true); onSearch?.(event.target.value) }}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault()
@@ -68,7 +70,7 @@ export function SearchableSelect({ label, value, options, onChange, disabled = f
           {option.label}{value === option.value && <Check aria-hidden="true" className="size-4 shrink-0" />}
         </li>)}
       </ul>
-      {!filtered.length && <p role="status" className="p-2 text-sm text-gray-600">No options found.</p>}
+      {!filtered.length && <p role="status" className="p-2 text-sm text-gray-600">{emptyText ?? "No options found."}</p>}
     </div>}
   </div>
 }
