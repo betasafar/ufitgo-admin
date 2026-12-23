@@ -58,3 +58,42 @@ export function resolveEffectiveCommission(
   else if (rule.type === "PERCENTAGE" && value > 10) result.warning = `${value}% is unusually high. Check the rule before publishing.`
   return result
 }
+
+export type TargetLevel = "PLATFORM" | "OPERATOR" | "PACKAGE" | "ADDON"
+export type TargetOption = { value: string; label: string }
+
+export const TARGET_NOUN: Record<Exclude<TargetLevel, "PLATFORM">, string> = {
+  OPERATOR: "partner",
+  PACKAGE: "package",
+  ADDON: "add-on",
+}
+
+function rows(payload: any): any[] {
+  if (Array.isArray(payload)) return payload
+  for (const key of ["data", "operators", "packages", "items"]) if (Array.isArray(payload?.[key])) return payload[key]
+  return []
+}
+
+// Turns the admin list responses for partners, packages and add-ons into picker options.
+export function toTargetOptions(level: Exclude<TargetLevel, "PLATFORM">, payload: unknown): TargetOption[] {
+  const seen = new Set<string>()
+  const options: TargetOption[] = []
+  for (const row of rows(payload)) {
+    const id = row?.id ?? row?.packageId ?? row?.operatorId
+    if (id === undefined || id === null || seen.has(String(id))) continue
+    let label: string | undefined
+    if (level === "OPERATOR") {
+      const name = row.companyName ?? row.name
+      label = name && (row.email ? `${name} · ${row.email}` : String(name))
+    } else if (level === "PACKAGE") {
+      const title = row.title ?? row.name
+      const owner = row.operator?.companyName ?? row.operatorName
+      label = title && (owner ? `${title} — ${owner}` : String(title))
+    } else {
+      label = row.title ?? row.name
+    }
+    seen.add(String(id))
+    options.push({ value: String(id), label: label || `Unnamed (ID ${id})` })
+  }
+  return options
+}

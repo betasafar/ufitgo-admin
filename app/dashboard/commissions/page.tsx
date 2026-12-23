@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react"
 import { AppSelect } from "@/components/ui/app-select"
+import { CommissionTargetPicker } from "@/components/commissions/commission-target-picker"
 
 type CommissionConfig = {
   id: number
@@ -94,6 +95,7 @@ export default function CommissionsPage() {
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [form, setForm] = useState(emptyForm)
+  const [targetError, setTargetError] = useState(false)
 
   const { data: configs, isLoading: configsLoading } = useQuery({
     queryKey: ["commissions"],
@@ -129,12 +131,16 @@ export default function CommissionsPage() {
   })
 
   function openCreate() {
+    setTargetError(false)
+    saveMutation.reset()
     setEditingId(null)
     setForm(emptyForm)
     setShowForm(true)
   }
 
   function openEdit(config: CommissionConfig) {
+    setTargetError(false)
+    saveMutation.reset()
     setEditingId(config.id)
     setForm({
       name: config.name || "",
@@ -149,6 +155,7 @@ export default function CommissionsPage() {
 
   function submitForm(event: React.FormEvent) {
     event.preventDefault()
+    if (form.targetLevel !== "PLATFORM" && !form.targetId) { setTargetError(true); return }
     saveMutation.mutate({ id: editingId, data: form })
   }
 
@@ -190,19 +197,19 @@ export default function CommissionsPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">Target level</label>
-              <AppSelect value={form.targetLevel} onValueChange={(value) => setForm((current) => ({ ...current, targetLevel: value as CommissionConfig["targetLevel"] }))} options={targetLevelOptions} />
+              <AppSelect value={form.targetLevel} onValueChange={(value) => setForm((current) => ({ ...current, targetLevel: value as CommissionConfig["targetLevel"], targetId: value === current.targetLevel ? current.targetId : "" }))} options={targetLevelOptions} showOptionLabel />
             </div>
             {form.targetLevel !== "PLATFORM" && (
-              <div>
-                <label className="mb-1 block text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">
-                  {form.targetLevel === "OPERATOR" ? "Operator ID" : form.targetLevel === "PACKAGE" ? "Package ID" : "Add-on ID"}
-                </label>
-                <input required value={form.targetId} onChange={(event) => setForm((current) => ({ ...current, targetId: event.target.value }))} className="h-11 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 text-sm outline-none focus:border-[#0d7d5f]" />
-              </div>
+              <CommissionTargetPicker
+                level={form.targetLevel}
+                value={form.targetId}
+                onChange={(targetId) => { setTargetError(false); setForm((current) => ({ ...current, targetId })) }}
+              />
             )}
+            {targetError && <p role="alert" className="sm:col-span-2 text-sm font-semibold text-[#a43229]">Choose who this agreement applies to.</p>}
             <div>
               <label className="mb-1 block text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">Commission type</label>
-              <AppSelect value={form.type} onValueChange={(value) => setForm((current) => ({ ...current, type: value as CommissionConfig["type"] }))} options={commissionTypeOptions} />
+              <AppSelect value={form.type} onValueChange={(value) => setForm((current) => ({ ...current, type: value as CommissionConfig["type"] }))} options={commissionTypeOptions} showOptionLabel />
             </div>
             <div>
               <label className="mb-1 block text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">Value</label>
@@ -210,8 +217,9 @@ export default function CommissionsPage() {
             </div>
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">Collection stage</label>
-              <AppSelect value={form.collectionStage} onValueChange={(value) => setForm((current) => ({ ...current, collectionStage: value }))} options={collectionStageOptions} />
+              <AppSelect value={form.collectionStage} onValueChange={(value) => setForm((current) => ({ ...current, collectionStage: value }))} options={collectionStageOptions} showOptionLabel />
             </div>
+            {saveMutation.isError && <p role="alert" className="sm:col-span-2 text-sm font-semibold text-[#a43229]">{saveMutation.error instanceof Error ? saveMutation.error.message : "Unable to save agreement"}</p>}
             <div className="sm:col-span-2 flex justify-end gap-3">
               <button type="button" onClick={() => setShowForm(false)} className="inline-flex h-11 items-center justify-center rounded-lg border border-[#d9dfdc] bg-white px-5 text-sm font-bold text-[#36413d] hover:bg-[#f7f9f8]">Cancel</button>
               <button type="submit" disabled={saveMutation.isPending} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0d7d5f] px-5 text-sm font-bold text-white hover:bg-[#0b6b51] disabled:opacity-50">
