@@ -1,10 +1,11 @@
 "use client"
 
+import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { AppSelect } from "@/components/ui/app-select"
 import { PaginationBar } from "@/components/ui/pagination-bar"
-import { Banknote, Calendar, FileText, Loader2, Package as PackageIcon, Plus, Search, Sparkles, TicketPercent, Trash2, TriangleAlert, Users, X } from "lucide-react"
+import { Banknote, Calendar, Eye, FileText, Loader2, Package as PackageIcon, Pencil, Plus, Search, Sparkles, TicketPercent, Trash2, TriangleAlert, Users, X } from "lucide-react"
 
 type PackageRecord = {
   id?: string | number
@@ -346,7 +347,7 @@ export default function PackagesPage() {
 
       <section className="overflow-hidden rounded-xl border border-[#dbe2de] bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="min-w-[980px] w-full text-left text-sm">
+          <table className="min-w-[1100px] w-full text-left text-sm">
             <thead className="bg-[#f7f9f8] text-[10px] uppercase tracking-[0.12em] text-[#7b8580]">
               <tr>
                 <th className="w-12 px-5 py-3 text-center">#</th>
@@ -366,20 +367,21 @@ export default function PackagesPage() {
                 <th className="px-5 py-3 font-bold">Capacity</th>
                 <th className="px-5 py-3 font-bold">Price</th>
                 <th className="px-5 py-3 font-bold">Status</th>
+                <th className="px-5 py-3 text-right font-bold">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#edf1ef]">
               {isLoading ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-14 text-center text-sm text-[#7b8580]">Loading packages…</td>
+                  <td colSpan={9} className="px-5 py-14 text-center text-sm text-[#7b8580]">Loading packages…</td>
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-14 text-center text-sm text-[#a43229]">{error instanceof Error ? error.message : "Unable to load packages"}</td>
+                  <td colSpan={9} className="px-5 py-14 text-center text-sm text-[#a43229]">{error instanceof Error ? error.message : "Unable to load packages"}</td>
                 </tr>
               ) : packages.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-14 text-center text-sm text-[#7b8580]">
+                  <td colSpan={9} className="px-5 py-14 text-center text-sm text-[#7b8580]">
                     {showsCatalogNotice
                       ? "This partner type doesn't have a product catalog in the package system yet. It'll show up here once that's built."
                       : "No packages match the current filters."}
@@ -437,6 +439,12 @@ export default function PackagesPage() {
                       </td>
                       <td className="px-5 py-4"><span className="text-sm font-bold text-[#17201c]">{formatNaira(Number(pkg.price ?? 0))}</span></td>
                       <td className="px-5 py-4"><span className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.04em] ${statusTone(pkg.status)}`}><TicketPercent className="size-3.5" />{pkg.status || "draft"}</span></td>
+                      <td className="px-5 py-4 text-right" onClick={(event) => event.stopPropagation()}>
+                        <div className="inline-flex items-center gap-2">
+                          <Link href={`/dashboard/packages/${pkg.id}/edit`} className="inline-flex items-center gap-1.5 rounded-lg border border-[#d9dfdc] bg-white px-3 py-1.5 text-xs font-bold text-[#0d7d5f] hover:bg-[#eaf9f3]"><Pencil className="size-3.5" /> Edit</Link>
+                          <Link href={`/dashboard/packages/${pkg.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-[#d9dfdc] bg-white px-3 py-1.5 text-xs font-bold text-[#36413d] hover:bg-[#f7f9f8]"><Eye className="size-3.5" /> View</Link>
+                        </div>
+                      </td>
                     </tr>
                   )
                 })
