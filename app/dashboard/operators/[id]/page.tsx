@@ -43,6 +43,7 @@ import { OperatorDocumentContacts } from "@/components/operators/operator-docume
 import { OperatorPayoutAccount } from "@/components/operators/operator-payout-account"
 import { OperatorPaymentReadiness } from "@/components/operators/operator-payment-readiness"
 import { OperatorChangeHistory } from "@/components/operators/operator-change-history"
+import { OperatorPackageCategories } from "@/components/operators/operator-package-categories"
 import { OperatorLifecycleActions } from "@/components/operators/operator-lifecycle-actions"
 import { OperatorEmailChangeAction } from "@/components/operators/operator-email-change-action"
 import { OperatorTeamPanel } from "@/components/operators/operator-team-panel"
@@ -473,7 +474,7 @@ export default function OperatorDetailPage() {
 
   useEffect(() => {
     const tab = new URLSearchParams(window.location.search).get("tab")
-    if (tab && ["overview", "application", "compliance", "packages", "owner", "payout", "history", "media", "reviews"].includes(tab)) setActiveTab(tab)
+    if (tab && ["overview", "application", "compliance", "packages", "categories", "owner", "payout", "history", "media", "reviews"].includes(tab)) setActiveTab(tab)
   }, [])
 
   const selectTab = (tab: string) => {
@@ -718,6 +719,7 @@ export default function OperatorDetailPage() {
     { id: "application", label: "Application", icon: FileText },
     { id: "compliance", label: "Compliance", icon: ShieldCheck },
     { id: "packages", label: "Packages", icon: BriefcaseBusiness },
+    { id: "categories", label: "Categories", icon: BriefcaseBusiness },
     { id: "owner", label: "Owner", icon: UserRound },
     { id: "payout", label: "Payout account", icon: Landmark },
     { id: "history", label: "Change history", icon: History },
@@ -1648,6 +1650,7 @@ export default function OperatorDetailPage() {
       )}
 
       {activeTab === "history" && <OperatorChangeHistory operatorId={String(operatorId)} />}
+      {activeTab === "categories" && <OperatorPackageCategories operatorId={String(operatorId)} />}
 
       {activeTab === "team" && (
         <OperatorTeamPanel operatorId={String(operatorId)} companyName={operator.companyName || ""} />
