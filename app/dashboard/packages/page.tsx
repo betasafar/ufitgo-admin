@@ -5,6 +5,10 @@ import { useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { AppSelect } from "@/components/ui/app-select"
 import { PaginationBar } from "@/components/ui/pagination-bar"
+import { RowActionsMenu } from "@/components/ui/row-actions-menu"
+import { BulkDatesDialog } from "@/components/packages/bulk-dates-dialog"
+import { BULK_ACTIONS, lifecycleActions, planBulkAction, runLifecycleAction, type LifecycleAction } from "@/lib/package-lifecycle"
+import { describeFailures, type DateChanges } from "@/lib/package-bulk"
 import { Banknote, Calendar, Eye, FileText, Loader2, Package as PackageIcon, Pencil, Plus, Search, Sparkles, TicketPercent, Trash2, TriangleAlert, Users, X } from "lucide-react"
 
 type PackageRecord = {
@@ -17,6 +21,7 @@ type PackageRecord = {
   booked?: number | string
   status?: string
   reviewStatus?: string
+  salesStatus?: string
   departureDate?: string
   returnDate?: string
   operatorId?: string | number
@@ -60,6 +65,7 @@ function normalizePackage(raw: any): PackageRecord {
     booked: pick(raw?.booked, 0),
     status: pick(raw?.status, "draft"),
     reviewStatus: raw?.reviewStatus,
+    salesStatus: raw?.salesStatus,
     departureDate: pick(raw?.departureDate, raw?.departure_date),
     returnDate: pick(raw?.returnDate, raw?.return_date),
     operatorId: pick(raw?.operator?.id, raw?.operatorId),
@@ -144,6 +150,10 @@ export default function PackagesPage() {
   const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false)
   const [bulkDeleting, setBulkDeleting] = useState(false)
   const [bulkDeleteError, setBulkDeleteError] = useState("")
+  const [rowNotice, setRowNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null)
+  const [busyPackageId, setBusyPackageId] = useState<string | null>(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [showDatesDialog, setShowDatesDialog] = useState(false)
 
   useEffect(() => {
     const partner = new URLSearchParams(window.location.search).get("partner")
@@ -187,18 +197,15 @@ export default function PackagesPage() {
   const seatsFilledPercent = summary.totalCapacity > 0 ? Math.round((summary.totalBooked / summary.totalCapacity) * 100) : 0
   const showsCatalogNotice = PARTNER_TYPES_WITHOUT_CATALOG.has(partnerFilter)
 
-  // Bulk delete is intentionally limited to draft packages on this page — an active package may
-  // already have real bookings against it, so it isn't safe to offer alongside a plain
-  // select-everything checkbox the way a draft (nothing booked yet) is.
-  const draftPackages = useMemo(() => packages.filter((pkg) => (pkg.status || "draft") === "draft"), [packages])
-  const allDraftsSelected = draftPackages.length > 0 && draftPackages.every((pkg) => selectedIds.has(String(pkg.id)))
+  // Any package can be selected for status or date changes. Delete stays limited to drafts: a live
+  // package may already have bookings against it.
+  const allSelected = packages.length > 0 && packages.every((pkg) => selectedIds.has(String(pkg.id)))
   const selectedCount = selectedIds.size
+  const selectedPackages = useMemo(() => packages.filter((pkg) => selectedIds.has(String(pkg.id))), [packages, selectedIds])
+  const onlyDraftsSelected = selectedPackages.length > 0 && selectedPackages.every((pkg) => (pkg.status || "draft") === "draft")
 
-  function toggleSelectAllDrafts() {
-    setSelectedIds((current) => {
-      if (allDraftsSelected) return new Set()
-      return new Set(draftPackages.map((pkg) => String(pkg.id)))
-    })
+  function toggleSelectAll() {
+    setSelectedIds(allSelected ? new Set() : new Set(packages.map((pkg) => String(pkg.id))))
   }
 
   function toggleSelectOne(id: string) {
@@ -208,6 +215,73 @@ export default function PackagesPage() {
       else next.add(id)
       return next
     })
+  }
+
+  async function runRowAction(pkg: PackageRecord, action: LifecycleAction) {
+    if (action.confirm && !window.confirm(`${pkg.title || "This package"}: ${action.confirm}`)) return
+    setBusyPackageId(String(pkg.id))
+    setRowNotice(null)
+    try {
+      await runLifecycleAction(String(pkg.id), action)
+      setRowNotice({ tone: "ok", text: `${pkg.title || "Package"}: ${action.label.toLowerCase()} done.` })
+      await refetch()
+    } catch (error) {
+      setRowNotice({ tone: "error", text: `${pkg.title || "Package"}: ${error instanceof Error ? error.message : "could not be updated."}` })
+    } finally {
+      setBusyPackageId(null)
+    }
+  }
+
+  async function runBulkLifecycle(key: LifecycleAction["key"], label: string) {
+    const { run, skipped } = planBulkAction(selectedPackages.map((pkg) => ({ ...pkg, id: String(pkg.id) })), key)
+    if (!run.length) return
+    const needsConfirm = run.some((item) => item.action.confirm)
+    const skipNote = skipped.length ? ` ${skipped.length} selected package${skipped.length === 1 ? " does" : "s do"} not apply and will be left alone.` : ""
+    if (needsConfirm && !window.confirm(`${label} for ${run.length} package${run.length === 1 ? "" : "s"}?${skipNote}`)) return
+    setBulkBusy(true)
+    setRowNotice(null)
+    const failures: Array<{ title: string; error: string }> = []
+    for (const { target, action } of run) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        await runLifecycleAction(target.id, action)
+      } catch (error) {
+        failures.push({ title: target.title || `#${target.id}`, error: error instanceof Error ? error.message : "could not be updated" })
+      }
+    }
+    setBulkBusy(false)
+    const done = run.length - failures.length
+    const parts = [`${label}: ${done} of ${run.length} updated.`]
+    if (skipped.length) parts.push(`${skipped.length} skipped (${Array.from(new Set(skipped.map((item) => item.reason))).join(", ")}).`)
+    if (failures.length) parts.push(`Failed: ${describeFailures(failures)}.`)
+    setRowNotice({ tone: failures.length ? "error" : "ok", text: parts.join(" ") })
+    setSelectedIds(new Set())
+    void refetch()
+  }
+
+  async function applyBulkDates(changes: DateChanges) {
+    const response = await fetch("/api/admin/operator-auth/packages/bulk/dates", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: selectedPackages.map((pkg) => Number(pkg.id)), ...changes }),
+    })
+    const payload = await response.json().catch(() => null)
+    if (!response.ok) {
+      setRowNotice({ tone: "error", text: payload?.details?.message || payload?.message || "Unable to change the dates." })
+      setShowDatesDialog(false)
+      return
+    }
+    const results: Array<{ id: number; ok: boolean; error?: string }> = Array.isArray(payload?.data) ? payload.data : []
+    const titles = new Map(selectedPackages.map((pkg) => [Number(pkg.id), pkg.title || `#${pkg.id}`]))
+    const failures = results.filter((result) => !result.ok).map((result) => ({ title: titles.get(result.id) || `#${result.id}`, error: result.error || "could not be updated" }))
+    const done = results.length - failures.length
+    setRowNotice({
+      tone: failures.length ? "error" : "ok",
+      text: `Dates updated on ${done} of ${results.length} package${results.length === 1 ? "" : "s"}.${failures.length ? ` Skipped: ${describeFailures(failures)}.` : ""}`,
+    })
+    setShowDatesDialog(false)
+    setSelectedIds(new Set(results.filter((result) => !result.ok).map((result) => String(result.id))))
+    void refetch()
   }
 
   async function confirmBulkDelete() {
@@ -328,6 +402,13 @@ export default function PackagesPage() {
         </div>
       </section>
 
+      {rowNotice && (
+        <div role={rowNotice.tone === "error" ? "alert" : "status"} className={`flex items-start justify-between gap-3 rounded-lg px-4 py-3 text-sm font-semibold ${rowNotice.tone === "error" ? "bg-[#fff0ee] text-[#a43229]" : "bg-[#eaf9f3] text-[#0c6b50]"}`}>
+          <span>{rowNotice.text}</span>
+          <button type="button" onClick={() => setRowNotice(null)} aria-label="Dismiss" className="shrink-0"><X className="size-4" /></button>
+        </div>
+      )}
+
       {bulkDeleteError && (
         <div className="flex items-start justify-between gap-3 rounded-lg bg-[#fff0ee] px-4 py-3 text-sm leading-6 text-[#a43229]">
           <span>{bulkDeleteError}</span>
@@ -337,10 +418,21 @@ export default function PackagesPage() {
 
       {selectedCount > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#0d7d5f] bg-[#eaf9f3] px-4 py-3">
-          <p className="text-sm font-bold text-[#0d7d5f]">{selectedCount} draft package{selectedCount === 1 ? "" : "s"} selected</p>
-          <div className="flex items-center gap-2">
+          <p className="text-sm font-bold text-[#0d7d5f]">{selectedCount} package{selectedCount === 1 ? "" : "s"} selected</p>
+          <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => setSelectedIds(new Set())} className="text-sm font-bold text-[#52605a] hover:underline">Clear</button>
-            <button type="button" onClick={() => setConfirmingBulkDelete(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#a43229] px-4 text-sm font-bold text-white hover:bg-[#8c2a22]"><Trash2 className="size-4" /> Delete selected</button>
+            <RowActionsMenu
+              actions={BULK_ACTIONS.map(({ key, label }) => {
+                const { run } = planBulkAction(selectedPackages.map((pkg) => ({ ...pkg, id: String(pkg.id) })), key)
+                return {
+                  label: `${label} (${run.length} of ${selectedCount})`,
+                  disabled: bulkBusy || run.length === 0,
+                  onClick: () => void runBulkLifecycle(key, label),
+                }
+              })}
+            />
+            <button type="button" disabled={bulkBusy} onClick={() => setShowDatesDialog(true)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#0d7d5f] bg-white px-4 text-sm font-bold text-[#0d7d5f] hover:bg-[#f2fbf7] disabled:opacity-50"><Calendar className="size-4" /> Change dates</button>
+            <button type="button" disabled={!onlyDraftsSelected || bulkBusy} title={onlyDraftsSelected ? undefined : "Only draft packages can be deleted in bulk"} onClick={() => setConfirmingBulkDelete(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#a43229] px-4 text-sm font-bold text-white hover:bg-[#8c2a22] disabled:opacity-40"><Trash2 className="size-4" /> Delete</button>
           </div>
         </div>
       )}
@@ -354,10 +446,10 @@ export default function PackagesPage() {
                 <th className="w-10 px-5 py-3">
                   <input
                     type="checkbox"
-                    aria-label="Select all draft packages on this page"
-                    checked={allDraftsSelected}
-                    disabled={draftPackages.length === 0}
-                    onChange={toggleSelectAllDrafts}
+                    aria-label="Select all packages on this page"
+                    checked={allSelected}
+                    disabled={packages.length === 0}
+                    onChange={toggleSelectAll}
                     className="size-4 accent-[#0d7d5f]"
                   />
                 </th>
@@ -406,12 +498,10 @@ export default function PackagesPage() {
                       <td className="px-5 py-4" onClick={(event) => event.stopPropagation()}>
                         <input
                           type="checkbox"
-                          aria-label={isDraft ? `Select ${pkg.title || "package"}` : "Only draft packages can be bulk-deleted"}
-                          title={isDraft ? undefined : "Only draft packages can be bulk-deleted"}
+                          aria-label={`Select ${pkg.title || "package"}`}
                           checked={isSelected}
-                          disabled={!isDraft}
                           onChange={() => toggleSelectOne(String(pkg.id))}
-                          className="size-4 accent-[#0d7d5f] disabled:opacity-30"
+                          className="size-4 accent-[#0d7d5f]"
                         />
                       </td>
                       <td className="px-5 py-4">
@@ -442,7 +532,16 @@ export default function PackagesPage() {
                       <td className="px-5 py-4 text-right" onClick={(event) => event.stopPropagation()}>
                         <div className="inline-flex items-center gap-2">
                           <Link href={`/dashboard/packages/${pkg.id}/edit`} className="inline-flex items-center gap-1.5 rounded-lg border border-[#d9dfdc] bg-white px-3 py-1.5 text-xs font-bold text-[#0d7d5f] hover:bg-[#eaf9f3]"><Pencil className="size-3.5" /> Edit</Link>
-                          <Link href={`/dashboard/packages/${pkg.id}`} className="inline-flex items-center gap-1.5 rounded-lg border border-[#d9dfdc] bg-white px-3 py-1.5 text-xs font-bold text-[#36413d] hover:bg-[#f7f9f8]"><Eye className="size-3.5" /> View</Link>
+                          <RowActionsMenu
+                            actions={[
+                              { label: "View details", icon: <Eye className="size-3.5" />, onClick: () => window.location.assign(`/dashboard/packages/${pkg.id}`) },
+                              ...lifecycleActions(pkg).map((action) => ({
+                                label: action.disabledReason ? `${action.label} (${action.disabledReason.toLowerCase()})` : action.label,
+                                disabled: Boolean(action.disabledReason) || busyPackageId === String(pkg.id),
+                                onClick: () => void runRowAction(pkg, action),
+                              })),
+                            ]}
+                          />
                         </div>
                       </td>
                     </tr>
@@ -476,6 +575,9 @@ export default function PackagesPage() {
             </div>
           </div>
         </div>
+      )}
+      {showDatesDialog && (
+        <BulkDatesDialog count={selectedCount} onCancel={() => setShowDatesDialog(false)} onApply={applyBulkDates} />
       )}
     </main>
   )

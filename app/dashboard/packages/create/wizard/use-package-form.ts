@@ -148,6 +148,7 @@ export function usePackageForm() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [originalStatus, setOriginalStatus] = useState<string | null>(null);
+  const [lifecycle, setLifecycle] = useState<{ status?: string; reviewStatus?: string; salesStatus?: string } | null>(null);
 
   useEffect(() => {
     // Only approved, active operators can be assigned a package — one still awaiting
@@ -266,6 +267,7 @@ export function usePackageForm() {
             groupDiscountPercentage: pkg?.groupDiscountPercentage ? String(pkg.groupDiscountPercentage) : "",
           });
           setOriginalStatus(pkg?.status || "draft");
+          setLifecycle({ status: pkg?.status || "draft", reviewStatus: pkg?.reviewStatus, salesStatus: pkg?.salesStatus || "open" });
         })
         .catch(() => setError("Unable to load package for editing"));
     }
@@ -655,8 +657,19 @@ export function usePackageForm() {
     }
   }
 
+  // Called after a live/pause/close action succeeds on the server, so the form and the pending save agree with it.
+  function applyLifecycleChange(changes: { status?: string; salesStatus?: string }) {
+    setLifecycle((current) => (current ? { ...current, ...changes } : current));
+    if (changes.status) {
+      setOriginalStatus(changes.status);
+      setForm((current) => ({ ...current, status: changes.status as typeof current.status }));
+    }
+    if (changes.salesStatus) setForm((current) => ({ ...current, salesStatus: changes.salesStatus as typeof current.salesStatus }));
+    setError("");
+  }
+
   return {
-    editId, isEdit, step, setStep,
+    editId, isEdit, step, setStep, lifecycle, applyLifecycleChange,
     operators, operatorPolicies, operatorId, setOperatorId,
     accommodationDetails, setAccommodationDetails,
     selectedSplit, setSelectedSplit, splitEdited, setSplitEdited, existingSplit,

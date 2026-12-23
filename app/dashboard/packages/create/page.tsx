@@ -13,6 +13,7 @@ import { StepServices } from "./wizard/step-services";
 import { StepItinerary } from "./wizard/step-itinerary";
 import { StepPrice } from "./wizard/step-price";
 import { StepReview } from "./wizard/step-review";
+import { PackageLifecycleBar } from "@/components/packages/package-lifecycle-bar";
 
 const STEP_COMPONENTS: Record<Exclude<WizardStepId, "review" | "template">, (props: { state: ReturnType<typeof usePackageForm> }) => ReactElement> = {
   start: StepStart,
@@ -24,7 +25,7 @@ const STEP_COMPONENTS: Record<Exclude<WizardStepId, "review" | "template">, (pro
 
 export default function CreatePackagePage() {
   const state = usePackageForm();
-  const { loading, isEdit, step, setStep, error, submit } = state;
+  const { loading, isEdit, step, setStep, error, submit, lifecycle, editId, applyLifecycleChange } = state;
 
   if (loading) {
     return (
@@ -57,6 +58,9 @@ export default function CreatePackagePage() {
         <StepTabs current={step} onSelect={setStep} completed={completed} />
         <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
           <div className="space-y-6">
+            {isEdit && editId && lifecycle && (
+              <PackageLifecycleBar packageId={editId} lifecycle={lifecycle} onChanged={applyLifecycleChange} />
+            )}
             {error && step !== "review" && (
               <p className="rounded-lg bg-[#fff0ee] p-3 text-sm font-semibold text-[#a43229]">{error}</p>
             )}
