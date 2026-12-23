@@ -133,7 +133,7 @@ export function StarterImages({ onUploaded }: { onUploaded: (images: GalleryImag
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-[#68716d]">Ready-made pictures to start with. Adding one copies it into your gallery, where you can use it on any package.</p>
+        <p className="text-sm text-[#68716d]">Makkah, Madinah and Hajj pictures to start with. Adding one copies it into your gallery, where you can use it on any package. For hotels, upload the operator's own photos so they match the hotel on the package.</p>
         <button type="button" disabled={busy} onClick={() => void add(STARTER_IMAGES)} className="shrink-0 rounded-lg bg-[#0d7d5f] px-3 py-2 text-xs font-bold text-white hover:bg-[#0b6b51] disabled:opacity-60">Add all</button>
       </div>
       <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
