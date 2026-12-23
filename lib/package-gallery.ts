@@ -37,7 +37,8 @@ export type GalleryMeta = {
 
 export type GalleryPage = { items: GalleryImage[]; page: number; totalPages: number; total: number; meta: GalleryMeta }
 
-// Images that ship with the admin app, offered as a starting point so the gallery is never empty.
+// Holy-city pictures already used on the UfitGo sites, offered as a starting point so the gallery is never empty.
+// Hotel pictures are left out on purpose: a hotel photo has to be the real hotel, so those come from the operator.
 export const STARTER_IMAGES: Array<{ src: string; title: string; category: GalleryCategory }> = [
   { src: "/images/hero-kaaba.jpg", title: "Kaaba and the Grand Mosque", category: "makkah" },
   { src: "/images/kaaba-aerial.png", title: "Kaaba from above", category: "hajj" },
@@ -45,8 +46,6 @@ export const STARTER_IMAGES: Array<{ src: string; title: string; category: Galle
   { src: "/images/medina.png", title: "Madinah", category: "madinah" },
   { src: "/images/masjid-quba.jpg", title: "Masjid Quba", category: "madinah" },
   { src: "/images/mount-uhud.jpg", title: "Mount Uhud", category: "madinah" },
-  { src: "/images/hotel-exterior.png", title: "Hotel exterior", category: "hotel" },
-  { src: "/images/hotel-room.png", title: "Hotel room", category: "hotel" },
 ]
 
 const CLOUDINARY_UPLOAD = "/image/upload/"
