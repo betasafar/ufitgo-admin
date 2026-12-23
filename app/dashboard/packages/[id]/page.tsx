@@ -152,6 +152,7 @@ export default function PackageDetailPage() {
   const [commissionSaving, setCommissionSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [policyDirty, setPolicyDirty] = useState(false)
+  const [activeTab, setActiveTab] = useState<"details" | "bookings">("details")
   const [commissionsLoaded, setCommissionsLoaded] = useState(false)
   const [readiness, setReadiness] = useState<Readiness | null>(null)
   const [notice, setNotice] = useState<{ type: "success" | "error" | "warning"; text: string } | null>(null)
@@ -395,6 +396,32 @@ export default function PackageDetailPage() {
   const effectiveCommission = commissionsLoaded ? resolveEffectiveCommission(commissions, id, pkg.operator?.id) : null
   const isSalesPaused = pkg.salesStatus === "paused"
 
+  const packageContent = (
+    <>
+    <dl className="mt-4 grid gap-3 md:grid-cols-2">
+      {([
+        ["Description", pkg.description], ["Itinerary", pkg.itinerary], ["Accommodation", pkg.accommodation],
+        ["Services", pkg.servicesDisclosure], ["Inclusions", pkg.inclusions?.join(", ")], ["Exclusions", pkg.exclusions],
+        ["Required documents", pkg.requiredDocuments], ["Child and infant policy", pkg.childPolicy],
+        ["Price", pkg.priceOnRequest ? "On request" : formatNaira(pkg.price)], ["Price basis", pkg.priceBasis],
+        ["Registration fee", pkg.registrationFeeEnabled ? `${formatNaira(pkg.registrationFeeAmount)} ${pkg.registrationFeeBasis === "per_booking" ? "per booking" : "per traveller"}` : "None"],
+        ["Installments", pkg.installmentEligible ? `${formatNaira(pkg.initialDeposit)} initially, ${formatNaira(pkg.finalBalance)} final${pkg.installmentSplitPercent ? ` (${pkg.installmentSplitPercent}%)` : ""}` : "Full payment"],
+        ["Group discount", pkg.groupDiscountEnabled ? `${pkg.groupDiscountPercentage}% for ${pkg.groupDiscountThreshold}+ travellers` : "None"],
+        ["Age discounts", pkg.agePricingRule ? `Adult ${pkg.agePricingRule.adultAge}+, child ${pkg.agePricingRule.infantAge}–${pkg.agePricingRule.adultAge - 1}: ${pkg.agePricingRule.childDiscountPercent === null ? "not offered" : `${pkg.agePricingRule.childDiscountPercent}%`}; infant under ${pkg.agePricingRule.infantAge}: ${pkg.agePricingRule.infantDiscountPercent === null ? "not offered" : `${pkg.agePricingRule.infantDiscountPercent}%`}` : "Not enabled"],
+        ["Departure", pkg.departureDate || (pkg.expectedDepartureStart && pkg.expectedDepartureEnd ? `${pkg.expectedDepartureStart} to ${pkg.expectedDepartureEnd} (unconfirmed)` : "Not confirmed")],
+        ["Return", pkg.returnDate || "Not confirmed"], ["Route", `${pkg.departingFrom || "Unconfirmed"} to ${pkg.goingTo || "Unconfirmed"}`],
+        ["Duration and capacity", `${pkg.duration || "Not set"} days; ${pkg.capacity || "Not set"} places`],
+        ["Booking closes", pkg.bookingCloseDate || "Not set"], ["Policy version", pkg.operatorPolicyVersionId],
+        ["Optional add-ons", pkg.extensions?.map((item) => `${item.name || "Add-on"} (${formatNaira(item.price)})`).join(", ") || "None"],
+      ] as Array<[string, string | undefined]>).map(([label, value]) => <div key={label}>
+        <dt className="text-xs font-bold uppercase text-[#68716d]">{label}</dt>
+        <dd className="mt-1 whitespace-pre-wrap text-sm">{value || "Not provided"}</dd>
+      </div>)}
+    </dl>
+    {pkg.accommodationDetails?.map((hotel, index) => <p key={index} className="mt-3 text-sm">{hotel.city}: {hotel.status === "confirmed" ? hotel.hotelName : "Not confirmed"} {hotel.expectedStandard && `(${hotel.expectedStandard}, expected)`} {hotel.nights && `— ${hotel.nights} nights`} {hotel.roomSharing && `; ${hotel.roomSharing}`} {hotel.substitution && `; ${hotel.substitution}`}</p>)}
+    </>
+  )
+
   return (
     <main className="space-y-6 p-5 sm:p-8">
       {notice && (
@@ -459,27 +486,7 @@ export default function PackageDetailPage() {
       {pkg.reviewStatus === "pending" && <section className="rounded-2xl border border-[#e4c96b] bg-[#fffdf3] p-5">
         <h2 className="text-lg font-bold">Publication review</h2>
         <p className="mt-2 text-sm">Submitted {formatDate(pkg.reviewSubmittedAt)}. Review the details below and the assigned cancellation policy before approving. The package is locked during review.</p>
-        <dl className="mt-4 grid gap-3 md:grid-cols-2">
-          {([
-            ["Description", pkg.description], ["Itinerary", pkg.itinerary], ["Accommodation", pkg.accommodation],
-            ["Services", pkg.servicesDisclosure], ["Inclusions", pkg.inclusions?.join(", ")], ["Exclusions", pkg.exclusions],
-            ["Required documents", pkg.requiredDocuments], ["Child and infant policy", pkg.childPolicy],
-            ["Price", pkg.priceOnRequest ? "On request" : formatNaira(pkg.price)], ["Price basis", pkg.priceBasis],
-            ["Registration fee", pkg.registrationFeeEnabled ? `${formatNaira(pkg.registrationFeeAmount)} ${pkg.registrationFeeBasis === "per_booking" ? "per booking" : "per traveller"}` : "None"],
-            ["Installments", pkg.installmentEligible ? `${formatNaira(pkg.initialDeposit)} initially, ${formatNaira(pkg.finalBalance)} final${pkg.installmentSplitPercent ? ` (${pkg.installmentSplitPercent}%)` : ""}` : "Full payment"],
-            ["Group discount", pkg.groupDiscountEnabled ? `${pkg.groupDiscountPercentage}% for ${pkg.groupDiscountThreshold}+ travellers` : "None"],
-            ["Age discounts", pkg.agePricingRule ? `Adult ${pkg.agePricingRule.adultAge}+, child ${pkg.agePricingRule.infantAge}–${pkg.agePricingRule.adultAge - 1}: ${pkg.agePricingRule.childDiscountPercent === null ? "not offered" : `${pkg.agePricingRule.childDiscountPercent}%`}; infant under ${pkg.agePricingRule.infantAge}: ${pkg.agePricingRule.infantDiscountPercent === null ? "not offered" : `${pkg.agePricingRule.infantDiscountPercent}%`}` : "Not enabled"],
-            ["Departure", pkg.departureDate || (pkg.expectedDepartureStart && pkg.expectedDepartureEnd ? `${pkg.expectedDepartureStart} to ${pkg.expectedDepartureEnd} (unconfirmed)` : "Not confirmed")],
-            ["Return", pkg.returnDate || "Not confirmed"], ["Route", `${pkg.departingFrom || "Unconfirmed"} to ${pkg.goingTo || "Unconfirmed"}`],
-            ["Duration and capacity", `${pkg.duration || "Not set"} days; ${pkg.capacity || "Not set"} places`],
-            ["Booking closes", pkg.bookingCloseDate || "Not set"], ["Policy version", pkg.operatorPolicyVersionId],
-            ["Optional add-ons", pkg.extensions?.map((item) => `${item.name || "Add-on"} (${formatNaira(item.price)})`).join(", ") || "None"],
-          ] as Array<[string, string | undefined]>).map(([label, value]) => <div key={label}>
-            <dt className="text-xs font-bold uppercase text-[#68716d]">{label}</dt>
-            <dd className="mt-1 whitespace-pre-wrap text-sm">{value || "Not provided"}</dd>
-          </div>)}
-        </dl>
-        {pkg.accommodationDetails?.map((hotel, index) => <p key={index} className="mt-3 text-sm">{hotel.city}: {hotel.status === "confirmed" ? hotel.hotelName : "Not confirmed"} {hotel.expectedStandard && `(${hotel.expectedStandard}, expected)`} {hotel.nights && `— ${hotel.nights} nights`} {hotel.roomSharing && `; ${hotel.roomSharing}`} {hotel.substitution && `; ${hotel.substitution}`}</p>)}
+        {packageContent}
         <div className="mt-4 rounded-lg border border-[#d9dfdc] bg-white p-4">
           {pkg.operator?.id ? (
             <PackagePolicyPicker
@@ -553,6 +560,24 @@ export default function PackageDetailPage() {
         </div>
       </div>
 
+      <nav className="flex gap-1 border-b border-[#dbe2de]" role="tablist" aria-label="Package sections">
+        {([["details", "Package details"], ["bookings", `Booking history (${bookings.length})`]] as const).map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={activeTab === key} onClick={() => setActiveTab(key)} className={`relative whitespace-nowrap px-4 py-3 text-sm font-bold transition ${activeTab === key ? "text-[#0d7d5f]" : "text-[#68716d] hover:text-[#17201c]"}`}>
+            {label}
+            <span className={`absolute inset-x-0 bottom-0 h-[3px] rounded-full bg-[#0d7d5f] ${activeTab === key ? "opacity-100" : "opacity-0"}`} />
+          </button>
+        ))}
+      </nav>
+
+      {activeTab === "details" && <>
+      {pkg.reviewStatus !== "pending" && (
+        <section className="rounded-2xl border border-[#dbe2de] bg-white p-5 shadow-sm">
+          <h2 className="font-brand text-lg font-bold text-[#17201c]">Package content</h2>
+          <p className="mt-1 text-sm text-[#68716d]">What customers see for this package.</p>
+          {packageContent}
+        </section>
+      )}
+
       {pkg.tiers && pkg.tiers.length > 0 && (
         <section className="rounded-2xl border border-[#dbe2de] bg-white p-5 shadow-sm">
           <h2 className="font-brand flex items-center gap-2 text-lg font-bold text-[#17201c]"><PackageIcon className="size-4 text-[#0d7d5f]" /> Package tiers</h2>
@@ -569,6 +594,7 @@ export default function PackageDetailPage() {
 
       <section className="rounded-2xl border border-[#dbe2de] bg-white p-5 shadow-sm">
         <h2 className="font-brand flex items-center gap-2 text-lg font-bold text-[#17201c]"><Percent className="size-4 text-[#0d7d5f]" /> Commission settings</h2>
+        {effectiveCommission && <p className={`mt-3 text-sm font-semibold ${effectiveCommission.warning ? "text-[#8a6116]" : "text-[#32443d]"}`}>Effective commission: {effectiveCommission.label}.{effectiveCommission.warning && ` ${effectiveCommission.warning}`}</p>}
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex-1">
             <label className="mb-1 block text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">Commission tag</label>
@@ -595,7 +621,9 @@ export default function PackageDetailPage() {
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-[#dbe2de] bg-white shadow-sm">
+      </>}
+
+      {activeTab === "bookings" && <section className="overflow-hidden rounded-2xl border border-[#dbe2de] bg-white shadow-sm">
         <div className="border-b border-[#edf1ef] px-5 py-4">
           <h2 className="font-brand text-lg font-bold text-[#17201c]">Booking history</h2>
         </div>
@@ -645,7 +673,7 @@ export default function PackageDetailPage() {
             </tbody>
           </table>
         </div>
-      </section>
+      </section>}
     </main>
   )
 }
