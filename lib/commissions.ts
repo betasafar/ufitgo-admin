@@ -10,6 +10,7 @@ export type CommissionRule = {
   targetId?: string | null
   isActive?: boolean
   effectiveDate?: string | null
+  endDate?: string | null
 }
 
 export type EffectiveCommission = {
@@ -21,6 +22,7 @@ export type EffectiveCommission = {
 function applies(rule: CommissionRule, level: string, targetId: string | undefined, now: number) {
   if (rule.targetLevel !== level || rule.isActive === false) return false
   if (rule.effectiveDate && new Date(rule.effectiveDate).getTime() > now) return false
+  if (rule.endDate && new Date(rule.endDate).getTime() < now) return false
   return level === "PLATFORM" || (targetId !== undefined && String(rule.targetId ?? "") === targetId)
 }
 
@@ -96,4 +98,13 @@ export function toTargetOptions(level: Exclude<TargetLevel, "PLATFORM">, payload
     options.push({ value: String(id), label: label || `Unnamed (ID ${id})` })
   }
   return options
+}
+
+export type RuleStatus = "active" | "scheduled" | "expired" | "inactive"
+
+export function ruleStatus(rule: CommissionRule, now = Date.now()): RuleStatus {
+  if (rule.isActive === false) return "inactive"
+  if (rule.endDate && new Date(rule.endDate).getTime() < now) return "expired"
+  if (rule.effectiveDate && new Date(rule.effectiveDate).getTime() > now) return "scheduled"
+  return "active"
 }
