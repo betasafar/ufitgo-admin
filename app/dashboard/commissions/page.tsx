@@ -15,6 +15,16 @@ import {
 } from "lucide-react"
 import { AppSelect } from "@/components/ui/app-select"
 import { CommissionTargetPicker } from "@/components/commissions/commission-target-picker"
+import { ruleStatus } from "@/lib/commissions"
+import {
+  COMMISSION_TEMPLATES,
+  CUSTOM_TEMPLATE_KEY,
+  findTemplate,
+  scheduleProblem,
+  toDateInput,
+  toEndOfDay,
+  toStartOfDay,
+} from "@/lib/commission-templates"
 
 type CommissionConfig = {
   id: number
@@ -26,6 +36,8 @@ type CommissionConfig = {
   collectionStage: string
   pspFeeBearer: "PLATFORM" | "OPERATOR"
   isActive: boolean
+  effectiveDate?: string | null
+  endDate?: string | null
 }
 
 type CommissionTransaction = {
@@ -64,13 +76,48 @@ const collectionStageOptions = [
   { value: "REGISTRATION", label: "On registration" },
 ]
 
-const emptyForm = {
+const feeBearerOptions = [
+  { value: "PLATFORM", label: "UfitGo (from its commission)" },
+  { value: "OPERATOR", label: "The partner (deducted from their share)" },
+]
+
+type FormState = {
+  templateKey: string
+  name: string
+  type: CommissionConfig["type"]
+  value: string
+  targetLevel: CommissionConfig["targetLevel"]
+  targetId: string
+  collectionStage: string
+  pspFeeBearer: CommissionConfig["pspFeeBearer"]
+  startDate: string
+  endDate: string
+}
+
+const emptyForm: FormState = {
+  templateKey: "",
   name: "",
-  type: "PERCENTAGE" as CommissionConfig["type"],
-  value: "10",
-  targetLevel: "PLATFORM" as CommissionConfig["targetLevel"],
+  type: "PERCENTAGE",
+  value: "",
+  targetLevel: "PLATFORM",
   targetId: "",
   collectionStage: "SPLIT_ACROSS_STAGES",
+  pspFeeBearer: "PLATFORM",
+  startDate: "",
+  endDate: "",
+}
+
+const statusStyles = {
+  active: { label: "Active", className: "text-[#0c6b50]" },
+  scheduled: { label: "Scheduled", className: "text-[#0f74c1]" },
+  expired: { label: "Ended", className: "text-[#9aa39e]" },
+  inactive: { label: "Inactive", className: "text-[#9aa39e]" },
+} as const
+
+function formatDay(value?: string | null) {
+  if (!value) return ""
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })
 }
 
 function formatNaira(amount?: number) {
@@ -94,7 +141,8 @@ export default function CommissionsPage() {
   const [activeTab, setActiveTab] = useState<(typeof tabs)[number]["id"]>("agreements")
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
-  const [form, setForm] = useState(emptyForm)
+  const [form, setForm] = useState<FormState>(emptyForm)
+  const [scheduleError, setScheduleError] = useState("")
   const [targetError, setTargetError] = useState(false)
 
   const { data: configs, isLoading: configsLoading } = useQuery({
@@ -109,8 +157,8 @@ export default function CommissionsPage() {
   })
 
   const saveMutation = useMutation({
-    mutationFn: (payload: { id: number | null; data: typeof emptyForm }) => {
-      const body = { ...payload.data, value: Number(payload.data.value) }
+    mutationFn: (payload: { id: number | null; data: Partial<CommissionConfig> | Record<string, unknown> }) => {
+      const body = payload.data
       const url = payload.id ? `/api/admin/commissions/${payload.id}` : "/api/admin/commissions"
       return fetch(url, {
         method: payload.id ? "PUT" : "POST",
@@ -130,7 +178,46 @@ export default function CommissionsPage() {
     },
   })
 
+  const toggleMutation = useMutation({
+    mutationFn: async (config: CommissionConfig) => {
+      const response = await fetch(`/api/admin/commissions/${config.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: !config.isActive }),
+      })
+      const result = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(result?.message || "Unable to update the agreement")
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["commissions"] }),
+    onError: (error) => window.alert(error instanceof Error ? error.message : "Unable to update the agreement"),
+  })
+
+  function applyTemplate(key: string) {
+    const template = findTemplate(key)
+    setTargetError(false)
+    setScheduleError("")
+    setForm((current) => {
+      if (!template) return { ...current, templateKey: key }
+      const previous = findTemplate(current.templateKey)
+      const level = template.levels.includes(current.targetLevel) ? current.targetLevel : template.levels[0]
+      return {
+        ...current,
+        templateKey: key,
+        name: !current.name || current.name === previous?.name ? template.name : current.name,
+        type: template.defaults.type,
+        value: template.defaults.value,
+        collectionStage: template.defaults.collectionStage,
+        pspFeeBearer: template.pspFeeBearer,
+        targetLevel: level,
+        targetId: level === current.targetLevel ? current.targetId : "",
+        startDate: template.schedule === "none" ? "" : current.startDate,
+        endDate: template.schedule === "none" ? "" : current.endDate,
+      }
+    })
+  }
+
   function openCreate() {
+    setScheduleError("")
     setTargetError(false)
     saveMutation.reset()
     setEditingId(null)
@@ -142,13 +229,18 @@ export default function CommissionsPage() {
     setTargetError(false)
     saveMutation.reset()
     setEditingId(config.id)
+    setScheduleError("")
     setForm({
+      templateKey: CUSTOM_TEMPLATE_KEY,
       name: config.name || "",
       type: config.type,
       value: String(config.value),
       targetLevel: config.targetLevel,
       targetId: config.targetId || "",
       collectionStage: config.collectionStage,
+      pspFeeBearer: config.pspFeeBearer || "PLATFORM",
+      startDate: toDateInput(config.effectiveDate),
+      endDate: toDateInput(config.endDate),
     })
     setShowForm(true)
   }
@@ -156,8 +248,29 @@ export default function CommissionsPage() {
   function submitForm(event: React.FormEvent) {
     event.preventDefault()
     if (form.targetLevel !== "PLATFORM" && !form.targetId) { setTargetError(true); return }
-    saveMutation.mutate({ id: editingId, data: form })
+    const template = findTemplate(form.templateKey)
+    const problem = scheduleProblem(template, form.startDate, form.endDate)
+    if (problem) { setScheduleError(problem); return }
+    setScheduleError("")
+    saveMutation.mutate({
+      id: editingId,
+      data: {
+        name: form.name,
+        type: form.type,
+        value: Number(form.value),
+        targetLevel: form.targetLevel,
+        targetId: form.targetLevel === "PLATFORM" ? null : form.targetId,
+        collectionStage: form.collectionStage,
+        pspFeeBearer: form.pspFeeBearer,
+        effectiveDate: toStartOfDay(form.startDate),
+        endDate: toEndOfDay(form.endDate),
+      },
+    })
   }
+
+  const template = findTemplate(form.templateKey)
+  const allowedLevelOptions = template ? targetLevelOptions.filter((option) => template.levels.includes(option.value as CommissionConfig["targetLevel"])) : targetLevelOptions
+  const showSchedule = template ? template.schedule !== "none" : Boolean(form.startDate || form.endDate) || form.templateKey === CUSTOM_TEMPLATE_KEY
 
   const summary = useMemo(() => {
     const umrahRule = configs?.find((c) => c.name?.toLowerCase().includes("umrah"))
@@ -191,13 +304,33 @@ export default function CommissionsPage() {
             <button type="button" onClick={() => setShowForm(false)} aria-label="Close"><X className="size-5 text-[#68716d]" /></button>
           </div>
           <form onSubmit={submitForm} className="grid gap-4 sm:grid-cols-2">
+            {!editingId && (
+              <div className="sm:col-span-2">
+                <p className="mb-2 text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">Start from a commission type</p>
+                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3" role="radiogroup" aria-label="Commission type">
+                  {[...COMMISSION_TEMPLATES, { key: CUSTOM_TEMPLATE_KEY, name: "Custom", summary: "Fill in everything yourself", schedule: "optional" as const }].map((template) => {
+                    const selected = form.templateKey === template.key
+                    return (
+                      <button key={template.key} type="button" role="radio" aria-checked={selected} onClick={() => applyTemplate(template.key)} className={`rounded-lg border p-3 text-left transition ${selected ? "border-[#0d7d5f] bg-[#eaf9f3]" : "border-[#d9dfdc] bg-white hover:bg-[#f7f9f8]"}`}>
+                        <span className="flex items-center justify-between gap-2 text-sm font-bold text-[#17201c]">
+                          {template.name}
+                          {template.schedule === "required" && <span className="rounded bg-[#fff8e6] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#8a6116]">Dated</span>}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-[#68716d]">{template.summary}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <p className="mt-2 text-xs text-[#68716d]">{findTemplate(form.templateKey)?.guide ?? "Pick a type to pre-fill the form. Everything stays editable, so it is only a starting point."}</p>
+              </div>
+            )}
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">Rule name / tag</label>
               <input required value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="e.g. Standard Umrah Flat" className="h-11 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 text-sm outline-none focus:border-[#0d7d5f]" />
             </div>
             <div>
               <label className="mb-1 block text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">Target level</label>
-              <AppSelect value={form.targetLevel} onValueChange={(value) => setForm((current) => ({ ...current, targetLevel: value as CommissionConfig["targetLevel"], targetId: value === current.targetLevel ? current.targetId : "" }))} options={targetLevelOptions} showOptionLabel />
+              <AppSelect value={form.targetLevel} onValueChange={(value) => setForm((current) => ({ ...current, targetLevel: value as CommissionConfig["targetLevel"], targetId: value === current.targetLevel ? current.targetId : "" }))} options={allowedLevelOptions} showOptionLabel />
             </div>
             {form.targetLevel !== "PLATFORM" && (
               <CommissionTargetPicker
@@ -215,10 +348,28 @@ export default function CommissionsPage() {
               <label className="mb-1 block text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">Value</label>
               <input required type="number" min="0" step={form.type === "PERCENTAGE" ? "0.1" : "1"} value={form.value} onChange={(event) => setForm((current) => ({ ...current, value: event.target.value }))} className="h-11 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 text-sm outline-none focus:border-[#0d7d5f]" />
             </div>
-            <div className="sm:col-span-2">
+            <div>
               <label className="mb-1 block text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">Collection stage</label>
               <AppSelect value={form.collectionStage} onValueChange={(value) => setForm((current) => ({ ...current, collectionStage: value }))} options={collectionStageOptions} showOptionLabel />
             </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">Paystack fee paid by</label>
+              <AppSelect value={form.pspFeeBearer} onValueChange={(value) => setForm((current) => ({ ...current, pspFeeBearer: value as CommissionConfig["pspFeeBearer"] }))} options={feeBearerOptions} showOptionLabel />
+            </div>
+            {showSchedule && (
+              <>
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">Starts{template?.schedule === "required" ? " *" : " (optional)"}</label>
+                  <input type="date" value={form.startDate} onChange={(event) => { setScheduleError(""); setForm((current) => ({ ...current, startDate: event.target.value })) }} className="h-11 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 text-sm outline-none focus:border-[#0d7d5f]" />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase tracking-[0.06em] text-[#78817d]">Ends{template?.schedule === "required" ? " *" : " (optional)"}</label>
+                  <input type="date" value={form.endDate} min={form.startDate || undefined} onChange={(event) => { setScheduleError(""); setForm((current) => ({ ...current, endDate: event.target.value })) }} className="h-11 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 text-sm outline-none focus:border-[#0d7d5f]" />
+                </div>
+                <p className="sm:col-span-2 -mt-2 text-xs text-[#68716d]">Outside these dates the rule is ignored and the next rule (partner, then standard) applies. The end date is included.</p>
+              </>
+            )}
+            {scheduleError && <p role="alert" className="sm:col-span-2 text-sm font-semibold text-[#a43229]">{scheduleError}</p>}
             {saveMutation.isError && <p role="alert" className="sm:col-span-2 text-sm font-semibold text-[#a43229]">{saveMutation.error instanceof Error ? saveMutation.error.message : "Unable to save agreement"}</p>}
             <div className="sm:col-span-2 flex justify-end gap-3">
               <button type="button" onClick={() => setShowForm(false)} className="inline-flex h-11 items-center justify-center rounded-lg border border-[#d9dfdc] bg-white px-5 text-sm font-bold text-[#36413d] hover:bg-[#f7f9f8]">Cancel</button>
@@ -298,13 +449,18 @@ export default function CommissionsPage() {
                           <span className="inline-flex items-center gap-1.5 rounded-md bg-[#f7f9f8] px-2.5 py-1 text-xs font-bold text-[#36413d]"><Settings2 className="size-3.5" /> {config.collectionStage.replaceAll("_", " ")}</span>
                         </td>
                         <td className="px-5 py-4">
-                          {config.isActive ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0c6b50]"><ShieldCheck className="size-3.5" /> Active</span>
-                          ) : (
-                            <span className="text-xs font-bold text-[#9aa39e]">Inactive</span>
+                          {(() => {
+                            const status = statusStyles[ruleStatus(config)]
+                            return <span className={`inline-flex items-center gap-1 text-xs font-bold ${status.className}`}>{ruleStatus(config) === "active" && <ShieldCheck className="size-3.5" />} {status.label}</span>
+                          })()}
+                          {(config.effectiveDate || config.endDate) && (
+                            <span className="mt-0.5 block text-xs text-[#78817d]">
+                              {config.effectiveDate && config.endDate ? `${formatDay(config.effectiveDate)} – ${formatDay(config.endDate)}` : config.endDate ? `Until ${formatDay(config.endDate)}` : `From ${formatDay(config.effectiveDate)}`}
+                            </span>
                           )}
                         </td>
                         <td className="px-5 py-4 text-right">
+                          <button type="button" onClick={() => toggleMutation.mutate(config)} disabled={toggleMutation.isPending} className="mr-2 rounded-lg border border-[#d9dfdc] bg-white px-3 py-1.5 text-xs font-bold text-[#36413d] hover:bg-[#f7f9f8] disabled:opacity-50">{config.isActive ? "Deactivate" : "Activate"}</button>
                           <button type="button" onClick={() => openEdit(config)} className="rounded-lg border border-[#d9dfdc] bg-white px-3 py-1.5 text-xs font-bold text-[#0d7d5f] hover:bg-[#eaf9f3]">Edit</button>
                         </td>
                       </tr>
