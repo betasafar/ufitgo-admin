@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { FormField } from "@/components/forms/form-field"
 import { TurnstileWidget } from "@/components/auth/turnstile-widget"
 import { MfaStep } from "@/components/auth/mfa-step"
+import { WakeServices } from "@/components/auth/wake-services"
 import { AuthRequestError, loginAdmin } from "@/lib/auth/client"
 
 interface LoginFormState {
@@ -46,6 +47,11 @@ export function LoginForm() {
   const [turnstileToken, setTurnstileToken] = useState("")
   const [mfaStep, setMfaStep] = useState<{ mode: "verify" | "setup"; mfaToken: string } | null>(null)
   const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
+  // Matches lib/auth/config.ts's own default so this always targets the same gateway (and
+  // therefore the same admin-api) the rest of this app's requests actually go through —
+  // previously hardcoded to the production admin-api, which woke the wrong backend from a
+  // dev/staging deployment.
+  const apiGatewayUrl = process.env.NEXT_PUBLIC_API_GATEWAY_URL || "https://api.ufitgo.ng"
 
   function completeLogin() {
     router.replace("/dashboard")
@@ -180,10 +186,12 @@ export function LoginForm() {
         </Button>
       </form>
 
+      <WakeServices />
+
       <p className="mt-9 text-xs text-[#9ba29f]">
         © {new Date().getFullYear()} UfitGo —{" "}
         <a
-          href="https://ufitgo-admin-api.onrender.com/api/admin/auth/health"
+          href={`${apiGatewayUrl}/api/admin/auth/health`}
           target="_blank"
           rel="noopener noreferrer"
           className="underline underline-offset-2 hover:text-[#68716d]"
