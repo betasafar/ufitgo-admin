@@ -62,6 +62,12 @@ export function StepStart({ state }: { state: PackageFormState }) {
         />
       </label>
       <Field label="Package title" value={form.title} onChange={setTitle} required hint="Suggested from the package type and service level — edit freely." />
+      <Field
+        label="Option name (optional)"
+        value={form.variantLabel}
+        onChange={(value) => setForm((current) => ({ ...current, variantLabel: value.slice(0, 60) }))}
+        hint='Names this package within its trip, for example "VIP Single" or "Gold". Travellers see packages of one trip together and choose by this name. Leave blank if it is the only option.'
+      />
     </SectionCard>
   );
 }

@@ -7,6 +7,8 @@ import { AppSelect } from "@/components/ui/app-select"
 import { PaginationBar } from "@/components/ui/pagination-bar"
 import { RowActionsMenu } from "@/components/ui/row-actions-menu"
 import { BulkDatesDialog } from "@/components/packages/bulk-dates-dialog"
+import { AddVariantDialog, GroupTripDialog } from "@/components/packages/trip-dialogs"
+import { BulkPublishDialog, type PolicyChoice } from "@/components/packages/bulk-publish-dialog"
 import { BULK_ACTIONS, lifecycleActions, planBulkAction, runLifecycleAction, type LifecycleAction } from "@/lib/package-lifecycle"
 import { describeFailures, type DateChanges } from "@/lib/package-bulk"
 import { Banknote, Calendar, Eye, FileText, Loader2, Package as PackageIcon, Pencil, Plus, Search, Sparkles, TicketPercent, Trash2, TriangleAlert, Users, X } from "lucide-react"
@@ -22,6 +24,8 @@ type PackageRecord = {
   status?: string
   reviewStatus?: string
   salesStatus?: string
+  variantLabel?: string
+  tripGroupId?: string
   departureDate?: string
   returnDate?: string
   operatorId?: string | number
@@ -66,6 +70,8 @@ function normalizePackage(raw: any): PackageRecord {
     status: pick(raw?.status, "draft"),
     reviewStatus: raw?.reviewStatus,
     salesStatus: raw?.salesStatus,
+    variantLabel: raw?.variantLabel || undefined,
+    tripGroupId: raw?.tripGroupId || undefined,
     departureDate: pick(raw?.departureDate, raw?.departure_date),
     returnDate: pick(raw?.returnDate, raw?.return_date),
     operatorId: pick(raw?.operator?.id, raw?.operatorId),
@@ -154,6 +160,9 @@ export default function PackagesPage() {
   const [busyPackageId, setBusyPackageId] = useState<string | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
   const [showDatesDialog, setShowDatesDialog] = useState(false)
+  const [showGroupDialog, setShowGroupDialog] = useState(false)
+  const [showPublishDialog, setShowPublishDialog] = useState(false)
+  const [variantSource, setVariantSource] = useState<PackageRecord | null>(null)
 
   useEffect(() => {
     const partner = new URLSearchParams(window.location.search).get("partner")
@@ -202,6 +211,11 @@ export default function PackagesPage() {
   const allSelected = packages.length > 0 && packages.every((pkg) => selectedIds.has(String(pkg.id)))
   const selectedCount = selectedIds.size
   const selectedPackages = useMemo(() => packages.filter((pkg) => selectedIds.has(String(pkg.id))), [packages, selectedIds])
+  const sameOperatorSelected = new Set(selectedPackages.map((pkg) => String(pkg.operatorId ?? ""))).size === 1
+  const anySelectedGrouped = selectedPackages.some((pkg) => pkg.tripGroupId)
+  // Unpublished packages can be submitted or approved together; live and already-approved ones are left out.
+  const publishable = selectedPackages.filter((pkg) => pkg.status !== "active" && pkg.reviewStatus !== "approved")
+  const canPublish = publishable.length > 0 && sameOperatorSelected
   const onlyDraftsSelected = selectedPackages.length > 0 && selectedPackages.every((pkg) => (pkg.status || "draft") === "draft")
 
   function toggleSelectAll() {
@@ -282,6 +296,87 @@ export default function PackagesPage() {
     setShowDatesDialog(false)
     setSelectedIds(new Set(results.filter((result) => !result.ok).map((result) => String(result.id))))
     void refetch()
+  }
+
+  async function publishSelected(mode: "submit" | "publish", policy: PolicyChoice) {
+    const body: Record<string, unknown> = { ids: publishable.map((pkg) => Number(pkg.id)), mode }
+    if (policy === "standard") body.policyId = null
+    else if (policy !== "keep") body.policyId = policy
+    const response = await fetch("/api/admin/operator-auth/packages/bulk/publish", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+    const payload = await response.json().catch(() => null)
+    setShowPublishDialog(false)
+    if (!response.ok) {
+      setRowNotice({ tone: "error", text: payload?.details?.message || payload?.message || "Unable to publish these packages." })
+      return
+    }
+    const results: Array<{ id: number; ok: boolean; outcome: string; message?: string }> = Array.isArray(payload?.data) ? payload.data : []
+    const titles = new Map(publishable.map((pkg) => [Number(pkg.id), pkg.title || `#${pkg.id}`]))
+    const count = (outcome: string) => results.filter((result) => result.outcome === outcome).length
+    const problems = results.filter((result) => result.outcome === "failed" || result.outcome === "skipped")
+      .map((result) => ({ title: titles.get(result.id) || `#${result.id}`, error: result.message || result.outcome }))
+    const offline = results.find((result) => result.outcome === "approved_offline")
+    const parts = [
+      count("published") ? `${count("published")} published.` : "",
+      count("approved_offline") ? `${count("approved_offline")} approved but offline (${offline?.message ?? "partner cannot be paid yet"}).` : "",
+      count("submitted") ? `${count("submitted")} submitted for review.` : "",
+      problems.length ? `Not done: ${describeFailures(problems)}.` : "",
+    ].filter(Boolean)
+    setRowNotice({ tone: problems.length || count("approved_offline") ? "error" : "ok", text: parts.join(" ") || "Nothing to do." })
+    setSelectedIds(new Set(results.filter((result) => result.outcome === "failed").map((result) => String(result.id))))
+    void refetch()
+  }
+
+  async function groupSelected(labels: Record<string, string>) {
+    const response = await fetch("/api/admin/operator-auth/packages/bulk/trip-group", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: selectedPackages.map((pkg) => Number(pkg.id)), variantLabels: labels }),
+    })
+    const payload = await response.json().catch(() => null)
+    setShowGroupDialog(false)
+    if (!response.ok) {
+      setRowNotice({ tone: "error", text: payload?.details?.message || payload?.message || "Unable to group these packages." })
+      return
+    }
+    setRowNotice({ tone: "ok", text: `${selectedPackages.length} packages are now one trip.` })
+    setSelectedIds(new Set())
+    void refetch()
+  }
+
+  async function ungroupSelected() {
+    if (!window.confirm(`Take ${selectedCount} package${selectedCount === 1 ? "" : "s"} out of their trip? They will be listed separately again.`)) return
+    setBulkBusy(true)
+    try {
+      const response = await fetch("/api/admin/operator-auth/packages/bulk/trip-group", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: selectedPackages.map((pkg) => Number(pkg.id)), ungroup: true }),
+      })
+      const payload = await response.json().catch(() => null)
+      setRowNotice(response.ok
+        ? { tone: "ok", text: "Packages ungrouped." }
+        : { tone: "error", text: payload?.details?.message || payload?.message || "Unable to ungroup." })
+      if (response.ok) setSelectedIds(new Set())
+      void refetch()
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
+  async function addVariant(label: string) {
+    if (!variantSource) return
+    const response = await fetch(`/api/admin/operator-auth/packages/${variantSource.id}/variant`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ variantLabel: label }),
+    })
+    const payload = await response.json().catch(() => null)
+    if (!response.ok) throw new Error(payload?.details?.message || payload?.message || "Could not create the option.")
+    window.location.assign(`/dashboard/packages/${payload?.data?.id}/edit`)
   }
 
   async function confirmBulkDelete() {
@@ -431,6 +526,9 @@ export default function PackagesPage() {
                 }
               })}
             />
+            <button type="button" disabled={bulkBusy || !canPublish} title={!sameOperatorSelected ? "Publish packages from one operator at a time" : publishable.length === 0 ? "These packages are already live or approved" : undefined} onClick={() => setShowPublishDialog(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0d7d5f] px-4 text-sm font-bold text-white hover:bg-[#0b6b51] disabled:opacity-50">Publish…</button>
+            <button type="button" disabled={bulkBusy || selectedCount < 2 || !sameOperatorSelected} title={selectedCount < 2 ? "Select at least two packages" : !sameOperatorSelected ? "Packages must belong to the same operator" : undefined} onClick={() => setShowGroupDialog(true)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#0d7d5f] bg-white px-4 text-sm font-bold text-[#0d7d5f] hover:bg-[#f2fbf7] disabled:opacity-50">Group as trip</button>
+            {anySelectedGrouped && <button type="button" disabled={bulkBusy} onClick={() => void ungroupSelected()} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#d9dfdc] bg-white px-4 text-sm font-bold text-[#36413d] hover:bg-[#f7f9f8] disabled:opacity-50">Ungroup</button>}
             <button type="button" disabled={bulkBusy} onClick={() => setShowDatesDialog(true)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#0d7d5f] bg-white px-4 text-sm font-bold text-[#0d7d5f] hover:bg-[#f2fbf7] disabled:opacity-50"><Calendar className="size-4" /> Change dates</button>
             <button type="button" disabled={!onlyDraftsSelected || bulkBusy} title={onlyDraftsSelected ? undefined : "Only draft packages can be deleted in bulk"} onClick={() => setConfirmingBulkDelete(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#a43229] px-4 text-sm font-bold text-white hover:bg-[#8c2a22] disabled:opacity-40"><Trash2 className="size-4" /> Delete</button>
           </div>
@@ -509,7 +607,7 @@ export default function PackagesPage() {
                           <span className="grid size-10 place-items-center rounded-full bg-[#eaf9f3] text-[#0d7d5f]"><PackageIcon className="size-4" /></span>
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-bold text-[#17201c]">{pkg.title || "Untitled package"}</span>
-                            <span className="mt-0.5 block text-xs uppercase tracking-[0.06em] text-[#72807b]">{(pkg.type || "package").replaceAll("_", " ")}</span>
+                            <span className="mt-0.5 block text-xs uppercase tracking-[0.06em] text-[#72807b]">{(pkg.type || "package").replaceAll("_", " ")}{pkg.variantLabel && <span className="ml-2 rounded bg-[#fff4d6] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#8a5b00]">{pkg.variantLabel}</span>}{pkg.tripGroupId && !pkg.variantLabel && <span className="ml-2 rounded bg-[#eef3f1] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#52605a]">Grouped</span>}</span>
                           </span>
                         </div>
                       </td>
@@ -535,6 +633,7 @@ export default function PackagesPage() {
                           <RowActionsMenu
                             actions={[
                               { label: "View details", icon: <Eye className="size-3.5" />, onClick: () => window.location.assign(`/dashboard/packages/${pkg.id}`) },
+                              { label: "Add another option", onClick: () => setVariantSource(pkg) },
                               ...lifecycleActions(pkg).map((action) => ({
                                 label: action.disabledReason ? `${action.label} (${action.disabledReason.toLowerCase()})` : action.label,
                                 disabled: Boolean(action.disabledReason) || busyPackageId === String(pkg.id),
@@ -575,6 +674,26 @@ export default function PackagesPage() {
             </div>
           </div>
         </div>
+      )}
+      {showPublishDialog && canPublish && (
+        <BulkPublishDialog
+          operatorId={String(publishable[0].operatorId)}
+          operatorName={publishable[0].operatorName || "this operator"}
+          packages={publishable.map((pkg) => ({ id: String(pkg.id), title: pkg.title || `#${pkg.id}`, variantLabel: pkg.variantLabel, price: pkg.price, reviewStatus: pkg.reviewStatus }))}
+          skippedCount={selectedCount - publishable.length}
+          onCancel={() => setShowPublishDialog(false)}
+          onApply={publishSelected}
+        />
+      )}
+      {showGroupDialog && (
+        <GroupTripDialog
+          packages={selectedPackages.map((pkg) => ({ id: String(pkg.id), title: pkg.title || `#${pkg.id}`, variantLabel: pkg.variantLabel }))}
+          onCancel={() => setShowGroupDialog(false)}
+          onApply={groupSelected}
+        />
+      )}
+      {variantSource && (
+        <AddVariantDialog title={variantSource.title || `#${variantSource.id}`} onCancel={() => setVariantSource(null)} onApply={addVariant} />
       )}
       {showDatesDialog && (
         <BulkDatesDialog count={selectedCount} onCancel={() => setShowDatesDialog(false)} onApply={applyBulkDates} />
