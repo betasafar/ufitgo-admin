@@ -122,6 +122,11 @@ function formatNaira(amount: number | string | undefined) {
   return `₦${numeric.toLocaleString("en-NG")}`
 }
 
+function describeSettlement(status?: string | null) {
+  const labels: Record<string, string> = { ACTIVE: "active", PENDING: "pending", NOT_CONFIGURED: "not set up", SUSPENDED: "suspended" }
+  return status ? labels[status.toUpperCase()] || status.toLowerCase().replaceAll("_", " ") : "not confirmed"
+}
+
 function partnerTypeLabel(value?: string) {
   const type = value || "tour-operator"
   const labels: Record<string, string> = {
@@ -155,6 +160,7 @@ export default function PackageDetailPage() {
   const [commissionSaving, setCommissionSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [policyDirty, setPolicyDirty] = useState(false)
+  const [settlementStatus, setSettlementStatus] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ type: "success" | "error" | "warning"; text: string } | null>(null)
 
   // Surface the outcome of an action where the admin is looking, instead of failing silently.
@@ -224,6 +230,25 @@ export default function PackageDetailPage() {
       .catch((error: unknown) => { if (active) setReviewPolicyError(error instanceof Error ? error.message : "Unable to load the assigned policy.") })
     return () => { active = false }
   }, [pkg?.reviewStatus, pkg?.operator?.id, pkg?.operatorPolicyVersionId])
+
+  // A package only goes live on approval when the operator's settlement account is active.
+  const operatorIdForSettlement = pkg?.operator?.id
+  const loadSettlementStatus = async (): Promise<string | null> => {
+    if (!operatorIdForSettlement) return null
+    try {
+      const response = await fetch(`/api/admin/operator-auth/operators/${operatorIdForSettlement}/settlement-config`, { cache: "no-store" })
+      const payload = await response.json().catch(() => null)
+      const status = String((payload?.data ?? payload)?.settlementStatus || "")
+      setSettlementStatus(status || null)
+      return status || null
+    } catch {
+      return null
+    }
+  }
+  useEffect(() => {
+    void loadSettlementStatus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [operatorIdForSettlement])
 
   const stats = useMemo(() => {
     const totalPilgrims = bookings.reduce((sum, b) => sum + Number(b.numberOfPilgrims || 1), 0)
@@ -295,7 +320,8 @@ export default function PackageDetailPage() {
       } else if (refreshed?.status === "active") {
         showNotice("success", "Package approved and published. It is live and open for bookings.")
       } else {
-        showNotice("warning", "Package approved, but it is not live yet. A package only goes live once the operator's settlement account is active. Use Activate once it is, or ask the operator to.")
+        const status = (await loadSettlementStatus()) || settlementStatus
+        showNotice("warning", `Package approved, but it is not live. This operator's settlement account is ${describeSettlement(status)}. The bank account approved during onboarding is the payout account and does not switch settlement on; the operator must finish settlement setup. Press Activate once it shows as active.`)
       }
     } catch (error) {
       showNotice("error", error instanceof Error ? error.message : "Unable to decide review")
@@ -480,6 +506,13 @@ export default function PackageDetailPage() {
           )}
           {reviewPolicyError && <p className="mt-3 text-sm text-[#b2382f]">{reviewPolicyError} Choose another policy above, or return the package for changes.</p>}
         </div>
+        {settlementStatus && (
+          settlementStatus.toUpperCase() === "ACTIVE"
+            ? <p className="mt-4 rounded-lg bg-[#eaf9f3] p-3 text-sm font-semibold text-[#0c6b50]">Operator settlement account is active, so approving will publish this package.</p>
+            : <p className="mt-4 rounded-lg bg-[#fff8e6] p-3 text-sm font-semibold text-[#8a6116]">
+                Operator settlement account is {describeSettlement(settlementStatus)}. Approving will approve the package, but it will stay offline until the operator completes settlement setup. This is separate from the payout bank account approved during onboarding.
+              </p>
+        )}
         <label className="mt-4 block text-sm font-bold">Reason if returning for changes
           <textarea value={reviewReason} maxLength={2000} onChange={(event) => setReviewReason(event.target.value)} className="mt-2 block w-full rounded-lg border border-[#d9dfdc] p-3" />
         </label>
