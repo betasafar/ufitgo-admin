@@ -246,6 +246,14 @@ export default function HomeContentPage() {
             }}><option value="manual">Manual — selected packages only</option><option value="automatic">Automatic</option><option value="manual_with_fill">Manual with automatic fill</option></select></Field>
             <Field label="Package limit"><Input type="number" min={1} max={50} step={1} value={section.limit} onChange={(event) => updateSection(index, { limit: Number(event.target.value) })} /></Field>
           </div>
+          {(section.id === "hajj" || section.id === "ramadan" || section.id === "featured") && (() => {
+            const layout = section.layout ?? (section.id === "featured" ? "carousel" : "list")
+            return <div className="grid gap-3 md:grid-cols-3">
+              <Field label="Layout"><select className={selectClass} value={layout} onChange={(event) => updateSection(index, { layout: event.target.value as "list" | "carousel" })}><option value="list">Short list — one row per operator (up to 4)</option><option value="carousel">Carousel of cards</option></select></Field>
+              {layout === "carousel" && <Field label="Most packages per operator"><Input type="number" min={1} max={10} step={1} value={section.maxPerOperator ?? 4} onChange={(event) => updateSection(index, { maxPerOperator: Number(event.target.value) })} /></Field>}
+              <p className="self-end text-xs text-muted-foreground">{layout === "list" ? "Shows each operator once with its cheapest package, and a View all link for the rest. Used by the app and the website." : "Automatic picks are capped per operator so one operator cannot fill the carousel. Hand-picked packages are never dropped."}</p>
+            </div>
+          })()}
           {section.id === "recommendations" && <div className="space-y-3 rounded-lg border p-3">
             <h5 className="text-sm font-semibold">Recommendation candidate constraints</h5>
             <p className="text-xs text-muted-foreground">Apply to both manually selected packages and automatic fill. Hajj and Ramadan Home sections continue to use their central selling-season settings.</p>

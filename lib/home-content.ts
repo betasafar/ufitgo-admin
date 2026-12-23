@@ -15,6 +15,10 @@ export type SectionConfig = {
   type?: "hajj" | "umrah"
   season?: "ramadan"
   seasonYear?: number
+  /** A short vertical list (the default for Hajj and Ramadan) or a carousel of cards. */
+  layout?: "list" | "carousel"
+  /** Carousel only: the most automatic picks one operator may fill. Hand-picked packages are exempt. */
+  maxPerOperator?: number
 }
 
 export type Campaign = {
@@ -118,6 +122,9 @@ export function validateHomeContent(config: HomeContent): string | null {
     if (!section.title.trim()) return `Enter a title for ${section.id}.`
     if (!Number.isInteger(section.limit) || section.limit < 1 || section.limit > 50) {
       return `Set a package limit from 1 to 50 for ${section.title}.`
+    }
+    if (section.maxPerOperator !== undefined && (!Number.isInteger(section.maxPerOperator) || section.maxPerOperator < 1 || section.maxPerOperator > 10)) {
+      return `Set packages per operator from 1 to 10 for ${section.title}.`
     }
     if (section.season && section.type !== "umrah") return `Ramadan candidates must use Umrah type in ${section.title}.`
     if (section.seasonYear !== undefined) {
