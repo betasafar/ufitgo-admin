@@ -13,9 +13,11 @@ import { OrganizeCategoriesDialog } from "@/components/operators/organize-catego
 import { AddToCategoryDialog } from "@/components/operators/add-to-category-dialog"
 import { ManageCategoriesDialog } from "@/components/operators/manage-categories-dialog"
 import { OperatorSelect } from "@/components/operators/operator-select"
+import { PackageGallerySheet, type GalleryTarget } from "@/components/packages/gallery/package-gallery-sheet"
+import { thumbUrl } from "@/lib/package-gallery"
 import { BULK_ACTIONS, lifecycleActions, planBulkAction, runLifecycleAction, type LifecycleAction } from "@/lib/package-lifecycle"
 import { describeFailures, type DateChanges } from "@/lib/package-bulk"
-import { Banknote, Calendar, Eye, FileText, Loader2, Package as PackageIcon, Pencil, Plus, Search, Sparkles, Tags, TicketPercent, Trash2, TriangleAlert, Users, X } from "lucide-react"
+import { Banknote, Calendar, Eye, FileText, ImagePlus, Loader2, Package as PackageIcon, Pencil, Plus, Search, Sparkles, Tags, TicketPercent, Trash2, TriangleAlert, Users, X } from "lucide-react"
 
 type PackageRecord = {
   id?: string | number
@@ -30,6 +32,7 @@ type PackageRecord = {
   salesStatus?: string
   variantLabel?: string
   tripGroupId?: string
+  images?: string[]
   categoryName?: string
   departureDate?: string
   returnDate?: string
@@ -77,6 +80,7 @@ function normalizePackage(raw: any): PackageRecord {
     salesStatus: raw?.salesStatus,
     variantLabel: raw?.variantLabel || undefined,
     tripGroupId: raw?.tripGroupId || undefined,
+    images: Array.isArray(raw?.images) ? raw.images.filter((url: unknown) => typeof url === "string" && url) : [],
     categoryName: raw?.category?.name || undefined,
     departureDate: pick(raw?.departureDate, raw?.departure_date),
     returnDate: pick(raw?.returnDate, raw?.return_date),
@@ -84,6 +88,10 @@ function normalizePackage(raw: any): PackageRecord {
     operatorName: pick(raw?.operator?.companyName, raw?.operatorName),
     operatorPartnerType: pick(raw?.operator?.partnerType, raw?.operatorPartnerType, "tour-operator"),
   }
+}
+
+function galleryTargetOf(pkg: PackageRecord): GalleryTarget {
+  return { id: Number(pkg.id), title: pkg.title || "", images: pkg.images ?? [] }
 }
 
 function formatDate(value?: string) {
@@ -173,6 +181,7 @@ export default function PackagesPage() {
   const [showCategoriesDialog, setShowCategoriesDialog] = useState(false)
   const [showAddToCategory, setShowAddToCategory] = useState(false)
   const [showManageCategories, setShowManageCategories] = useState(false)
+  const [gallery, setGallery] = useState<{ targets: GalleryTarget[] } | null>(null)
   const [variantSource, setVariantSource] = useState<PackageRecord | null>(null)
 
   useEffect(() => {
@@ -427,6 +436,7 @@ export default function PackagesPage() {
         <button type="button" onClick={() => void refetch()} className="inline-flex items-center justify-center rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">
           Refresh
         </button>
+          <button type="button" onClick={() => setGallery({ targets: [] })} className="inline-flex items-center gap-2 rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]"><ImagePlus className="size-4" /> Image gallery</button>
           <button type="button" onClick={() => setShowManageCategories(true)} className="inline-flex items-center gap-2 rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]"><Tags className="size-4" /> Manage categories</button>
           <button type="button" onClick={() => window.location.assign("/dashboard/packages/templates")} className="inline-flex items-center gap-2 rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]"><FileText className="size-4" /> Manage templates</button>
           <button type="button" onClick={() => window.location.assign("/dashboard/packages/import")} className="inline-flex items-center gap-2 rounded-lg border border-[#cbd5d0] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]"><Sparkles className="size-4" /> Import with AI</button>
@@ -539,6 +549,7 @@ export default function PackagesPage() {
                 }
               })}
             />
+            <button type="button" disabled={bulkBusy} onClick={() => setGallery({ targets: selectedPackages.map(galleryTargetOf) })} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#0d7d5f] bg-white px-4 text-sm font-bold text-[#0d7d5f] hover:bg-[#f2fbf7] disabled:opacity-50"><ImagePlus className="size-4" /> Add images…</button>
             <button type="button" disabled={bulkBusy || !sameOperatorSelected} title={sameOperatorSelected ? undefined : "Choose packages from one operator"} onClick={() => setShowAddToCategory(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0d7d5f] px-4 text-sm font-bold text-white hover:bg-[#0b6b51] disabled:opacity-50">Add to category…</button>
             <button type="button" disabled={bulkBusy || !sameOperatorSelected} title={sameOperatorSelected ? undefined : "Choose packages from one operator"} onClick={() => setShowCategoriesDialog(true)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#0d7d5f] bg-white px-4 text-sm font-bold text-[#0d7d5f] hover:bg-[#f2fbf7] disabled:opacity-50">Auto-organise…</button>
             <button type="button" disabled={bulkBusy || !canPublish} title={!sameOperatorSelected ? "Publish packages from one operator at a time" : publishable.length === 0 ? "These packages are already live or approved" : undefined} onClick={() => setShowPublishDialog(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0d7d5f] px-4 text-sm font-bold text-white hover:bg-[#0b6b51] disabled:opacity-50">Publish…</button>
@@ -619,7 +630,14 @@ export default function PackagesPage() {
                       </td>
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
-                          <span className="grid size-10 place-items-center rounded-full bg-[#eaf9f3] text-[#0d7d5f]"><PackageIcon className="size-4" /></span>
+                          <button type="button" onClick={() => setGallery({ targets: [galleryTargetOf(pkg)] })} title={pkg.images?.length ? "Change images" : "Add an image"} aria-label={pkg.images?.length ? `Change images for ${pkg.title || "package"}` : `Add an image to ${pkg.title || "package"}`} className="group relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-[#eaf9f3] text-[#0d7d5f] ring-1 ring-[#dbe2de] hover:ring-[#0d7d5f]">
+                            {pkg.images?.length ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={thumbUrl(pkg.images[0], 96)} alt="" loading="lazy" className="size-full object-cover" />
+                            ) : (
+                              <ImagePlus className="size-4" />
+                            )}
+                          </button>
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-bold text-[#17201c]">{pkg.title || "Untitled package"}</span>
                             <span className="mt-0.5 block text-xs uppercase tracking-[0.06em] text-[#72807b]">{(pkg.type || "package").replaceAll("_", " ")}{pkg.categoryName && <span className="ml-2 rounded bg-[#e3f6ec] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#0c6b50]">{pkg.categoryName}</span>}{pkg.variantLabel && <span className="ml-2 rounded bg-[#fff4d6] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#8a5b00]">{pkg.variantLabel}</span>}{pkg.tripGroupId && !pkg.variantLabel && <span className="ml-2 rounded bg-[#eef3f1] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#52605a]">Grouped</span>}</span>
@@ -648,6 +666,7 @@ export default function PackagesPage() {
                           <RowActionsMenu
                             actions={[
                               { label: "View details", icon: <Eye className="size-3.5" />, onClick: () => window.location.assign(`/dashboard/packages/${pkg.id}`) },
+                              { label: "Images…", icon: <ImagePlus className="size-3.5" />, onClick: () => setGallery({ targets: [galleryTargetOf(pkg)] }) },
                               { label: "Add another option", onClick: () => setVariantSource(pkg) },
                               ...lifecycleActions(pkg).map((action) => ({
                                 label: action.disabledReason ? `${action.label} (${action.disabledReason.toLowerCase()})` : action.label,
@@ -690,6 +709,12 @@ export default function PackagesPage() {
           </div>
         </div>
       )}
+      <PackageGallerySheet
+        open={gallery !== null}
+        onOpenChange={(open) => { if (!open) setGallery(null) }}
+        targets={gallery?.targets ?? []}
+        onChanged={() => void refetch()}
+      />
       {showManageCategories && (
         <ManageCategoriesDialog initialOperatorId={operatorFilter || undefined} onClose={() => setShowManageCategories(false)} onChanged={() => void refetch()} />
       )}
