@@ -17,7 +17,9 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  History,
   FileText,
+  Landmark,
   Loader2,
   Mail,
   MapPin,
@@ -38,6 +40,8 @@ import {
 } from "lucide-react"
 import { OperatorReviewsAdminPanel } from "@/components/calls/operator-reviews-admin-panel"
 import { OperatorDocumentContacts } from "@/components/operators/operator-document-contacts"
+import { OperatorPayoutAccount } from "@/components/operators/operator-payout-account"
+import { OperatorChangeHistory } from "@/components/operators/operator-change-history"
 import { OperatorLifecycleActions } from "@/components/operators/operator-lifecycle-actions"
 import { OperatorEmailChangeAction } from "@/components/operators/operator-email-change-action"
 import { OperatorTeamPanel } from "@/components/operators/operator-team-panel"
@@ -468,7 +472,7 @@ export default function OperatorDetailPage() {
 
   useEffect(() => {
     const tab = new URLSearchParams(window.location.search).get("tab")
-    if (tab && ["overview", "application", "compliance", "packages", "owner", "media", "reviews"].includes(tab)) setActiveTab(tab)
+    if (tab && ["overview", "application", "compliance", "packages", "owner", "payout", "history", "media", "reviews"].includes(tab)) setActiveTab(tab)
   }, [])
 
   const selectTab = (tab: string) => {
@@ -714,6 +718,8 @@ export default function OperatorDetailPage() {
     { id: "compliance", label: "Compliance", icon: ShieldCheck },
     { id: "packages", label: "Packages", icon: BriefcaseBusiness },
     { id: "owner", label: "Owner", icon: UserRound },
+    { id: "payout", label: "Payout account", icon: Landmark },
+    { id: "history", label: "Change history", icon: History },
     { id: "team", label: "Team & access", icon: Users },
     { id: "media", label: "Video showcase", icon: Video },
     { id: "reviews", label: "Pilgrim feedback", icon: Star },
@@ -1632,6 +1638,10 @@ export default function OperatorDetailPage() {
           )}
         </section>
       )}
+
+      {activeTab === "payout" && <OperatorPayoutAccount operatorId={String(operatorId)} />}
+
+      {activeTab === "history" && <OperatorChangeHistory operatorId={String(operatorId)} />}
 
       {activeTab === "team" && (
         <OperatorTeamPanel operatorId={String(operatorId)} companyName={operator.companyName || ""} />
