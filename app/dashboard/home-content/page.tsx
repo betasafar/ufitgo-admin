@@ -247,7 +247,7 @@ export default function HomeContentPage() {
             <Field label="Package limit"><Input type="number" min={1} max={50} step={1} value={section.limit} onChange={(event) => updateSection(index, { limit: Number(event.target.value) })} /></Field>
           </div>
           {(section.id === "hajj" || section.id === "ramadan" || section.id === "featured") && (() => {
-            const layout = section.layout ?? (section.id === "featured" ? "carousel" : "list")
+            const layout = section.layout ?? (section.id === "hajj" ? "list" : "carousel")
             return <div className="grid gap-3 md:grid-cols-3">
               <Field label="Layout"><select className={selectClass} value={layout} onChange={(event) => updateSection(index, { layout: event.target.value as "list" | "carousel" })}><option value="list">Short list — one row per operator (up to 4)</option><option value="carousel">Carousel of cards</option></select></Field>
               {layout === "carousel" && <Field label="Most packages per operator"><Input type="number" min={1} max={10} step={1} value={section.maxPerOperator ?? 4} onChange={(event) => updateSection(index, { maxPerOperator: Number(event.target.value) })} /></Field>}
