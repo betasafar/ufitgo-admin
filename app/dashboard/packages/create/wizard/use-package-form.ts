@@ -103,6 +103,7 @@ export function usePackageForm() {
 
   const [form, setForm] = useState({
     title: "",
+    variantLabel: "",
     description: "",
     itinerary: "",
     accommodation: "",
@@ -226,6 +227,7 @@ export function usePackageForm() {
 
           setForm({
             title: pkg?.title || "",
+            variantLabel: pkg?.variantLabel || "",
             description: pkg?.description || "",
             itinerary: itineraryText,
             accommodation: pkg?.accommodation || "",
@@ -562,6 +564,7 @@ export function usePackageForm() {
     if (form.season) body.append("season", form.season);
     if (form.seasonYear) body.append("seasonYear", form.seasonYear);
     body.append("serviceLevel", form.serviceLevel);
+    body.append("variantLabel", form.variantLabel.trim());
     if (priceOnRequest || form.price) body.append("price", String(priceOnRequest ? 0 : packagePrice));
     body.append("priceOnRequest", String(priceOnRequest));
     if (form.duration) body.append("duration", form.duration);
