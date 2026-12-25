@@ -187,7 +187,7 @@ function buildCreateFormData(card: CardState, template: Template): FormData {
   body.append("childPolicy", template.childPolicy)
   body.append("type", type)
   if (card.season) body.append("season", card.season)
-  if (card.seasonYear) body.append("seasonYear", String(card.seasonYear))
+  if (card.seasonYear && (type === "hajj" || card.season === "ramadan")) body.append("seasonYear", String(card.seasonYear))
   body.append("serviceLevel", card.serviceLevel || "standard")
   if (card.price) {
     body.append("price", String(card.price))
@@ -384,7 +384,7 @@ export default function ImportPackagesWithAiPage() {
       serviceLevel: card.serviceLevel,
       price: card.price,
       season: card.season,
-      seasonYear: card.seasonYear,
+      seasonYear: card.type === "hajj" || card.season === "ramadan" ? card.seasonYear : null,
       roomSharing: card.roomSharing,
       accommodation: card.accommodation.filter((row) => row.city.trim()),
     }
