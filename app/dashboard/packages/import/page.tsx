@@ -131,7 +131,7 @@ function isSavable(card: CardState): boolean {
 }
 
 function isReady(card: CardState): boolean {
-  return isSavable(card) && Boolean(card.roomSharing?.trim()) && card.accommodation.length > 0 && card.price != null
+  return isSavable(card) && Boolean(card.roomSharing?.trim()) && card.accommodation.length > 0 && (card.price != null || Number(card.depositText) > 0)
 }
 
 function tierBadgeClass(level: ServiceLevel | null): string {
@@ -194,6 +194,7 @@ function buildCreateFormData(card: CardState, template: Template): FormData {
     body.append("priceOnRequest", "false")
   } else {
     body.append("priceOnRequest", "true")
+    if (depositPlan.kind === "prebooking") body.append("prebookingAmount", String(depositPlan.amount))
   }
   body.append("duration", String(card.durationDays || journeyDefaults.duration))
   body.append("capacity", card.capacity.trim() ? String(Number(card.capacity)) : String(journeyDefaults.capacity))
@@ -209,7 +210,7 @@ function buildCreateFormData(card: CardState, template: Template): FormData {
     body.append("initialDeposit", String(depositPlan.initialDeposit))
     body.append("finalBalance", String(depositPlan.finalBalance))
     if (card.finalPaymentDueDate) body.append("finalPaymentDueDate", card.finalPaymentDueDate)
-  } else if (deposit) {
+  } else if (deposit && depositPlan.kind === "note") {
     body.append("paymentNote", depositNoteText(deposit, card.registrationCloseDate))
   }
   body.append("status", "draft")
@@ -648,6 +649,7 @@ export default function ImportPackagesWithAiPage() {
                                 {(() => {
                                   const plan = planDeposit(card.price, Number(card.depositText) || null)
                                   if (plan.kind === "installment") return <p className="rounded-lg bg-[#eaf9f3] px-3 py-2 text-sm text-[#0c6b50]">Deposit saved as a {plan.splitPercent}/{100 - plan.splitPercent} installment plan: ₦{plan.initialDeposit.toLocaleString()} now, ₦{plan.finalBalance.toLocaleString()} balance.</p>
+                                  if (plan.kind === "prebooking") return <p className="rounded-lg bg-[#eaf9f3] px-3 py-2 text-sm text-[#0c6b50]">No total price, so this is saved as a pre-booking: pilgrims reserve with ₦{plan.amount.toLocaleString()} each and the app shows it is not the final price. Announce the final price from the package page later.</p>
                                   if (plan.kind === "note") return <p className="rounded-lg border-l-4 border-[#b06a00] bg-[#fff7df] px-3 py-2 text-sm text-[#5f4100]">{plan.reason} The deposit will be written into the payment note instead.</p>
                                   return null
                                 })()}

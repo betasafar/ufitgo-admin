@@ -23,6 +23,14 @@ export function StepPrice({ state }: { state: PackageFormState }) {
             Price on request
           </label>
         </div>
+        {priceOnRequest && (
+          <div className="rounded-xl border border-[#cfe3da] bg-[#f4faf7] p-4">
+            <Field label="Pre-booking amount per traveller (NGN, optional)" type="number" step="0.01" value={form.prebookingAmount} onChange={(value) => update("prebookingAmount", value)} />
+            <p className="mt-2 text-sm leading-6 text-[#52605a]">
+              Use this when the final price is not known yet. Travellers can reserve now by paying this amount. The app labels it a pre-booking deposit, not the final price. When the operator confirms the price, announce it from the package page and each pre-booked traveller is charged the balance.
+            </p>
+          </div>
+        )}
         <TextAreaField label="Price basis and mandatory fees" value={form.priceBasis} onChange={(value) => update("priceBasis", value)} rows={3} />
         <TextAreaField label="Exclusions" value={form.exclusions} onChange={(value) => update("exclusions", value)} rows={3} placeholder="What's not included, e.g. gifts, laundry, personal expenses" />
       </SectionCard>
