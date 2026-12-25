@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react"
 import { Modal, ProblemMessage, buttonClass } from "@/components/treasury/bank-routing/modal"
 import { homeContentRequest, validateHomeContent, type HomeContent } from "@/lib/home-content"
 import {
-  addToCampaign, campaignState, setCampaignPaused, campaignsHolding, endOfDay, featuredSectionShown, removeFromCampaigns, withNewCampaign,
+  addToCampaign, campaignState, deleteCampaign, renameCampaign, setCampaignPaused, campaignsHolding, endOfDay, featuredSectionShown, removeFromCampaigns, withNewCampaign,
   type CampaignState,
 } from "@/lib/special-deal"
 
@@ -25,6 +25,7 @@ export function SpecialDealDialog({ packageId, packageTitle, onClose, onDone }: 
   const [endDay, setEndDay] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [names, setNames] = useState<Record<string, string>>({})
 
   useEffect(() => {
     homeContentRequest<HomeContent>("")
@@ -144,6 +145,36 @@ export function SpecialDealDialog({ packageId, packageTitle, onClose, onDone }: 
             </div>
           )}
         </div>
+      )}
+      {config && config.campaigns.length > 0 && (
+        <details className="rounded-lg border border-[#e5ede8] px-3 py-2">
+          <summary className="cursor-pointer text-sm font-bold text-[#35443e]">Manage all deals ({config.campaigns.length})</summary>
+          <div className="mt-3 space-y-3">
+            {config.campaigns.map((campaign) => {
+              const state = campaignState(campaign)
+              const name = names[campaign.id] ?? campaign.title
+              return (
+                <div key={campaign.id} className="space-y-2 rounded-lg bg-[#f8faf9] p-3">
+                  <p className="text-xs text-[#52605a]">{stateLabel[state]} · ends {displayDate(campaign.endsAt)} · {campaign.packageIds.length} package{campaign.packageIds.length === 1 ? "" : "s"}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input value={name} onChange={(event) => setNames((current) => ({ ...current, [campaign.id]: event.target.value }))} className="h-10 min-w-0 flex-1 rounded-lg border border-[#d3dad7] bg-white px-3 text-sm outline-none focus:border-[#0d7d5f]" aria-label="Deal name" />
+                    <button type="button" className={buttonClass.secondary} disabled={busy || name.trim() === campaign.title} onClick={() => void save(renameCampaign(config, campaign.id, name), "Deal renamed.")}>Rename</button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {state !== "ended" && (
+                      <button type="button" className={buttonClass.secondary} disabled={busy} onClick={() => void save(setCampaignPaused(config, campaign.id, state !== "paused"), state === "paused" ? `"${campaign.title}" is live again.` : `"${campaign.title}" is paused.`)}>
+                        {state === "paused" ? "Resume" : "Pause"}
+                      </button>
+                    )}
+                    <button type="button" className={buttonClass.danger} disabled={busy} onClick={() => {
+                      if (window.confirm(`Delete "${campaign.title}"? Its ${campaign.packageIds.length} package(s) stay as they are but leave the deal.`)) void save(deleteCampaign(config, campaign.id), `"${campaign.title}" deleted.`)
+                    }}>Delete deal</button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </details>
       )}
       <ProblemMessage text={error} />
     </Modal>
