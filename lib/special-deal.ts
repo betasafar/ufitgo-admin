@@ -50,6 +50,19 @@ export function setCampaignPaused(config: HomeContent, campaignId: string, pause
   return { ...config, campaigns: config.campaigns.map((item) => item.id === campaignId ? { ...item, enabled: !paused } : item) }
 }
 
+export function renameCampaign(config: HomeContent, campaignId: string, title: string): HomeContent | { error: string } {
+  const clean = title.trim()
+  if (!clean) return { error: "Enter a name for the deal." }
+  if (clean.length > 120) return { error: "Use 120 characters or fewer." }
+  if (!config.campaigns.some((item) => item.id === campaignId)) return { error: "That deal no longer exists. Reload and try again." }
+  return { ...config, campaigns: config.campaigns.map((item) => item.id === campaignId ? { ...item, title: clean } : item) }
+}
+
+export function deleteCampaign(config: HomeContent, campaignId: string): HomeContent | { error: string } {
+  if (!config.campaigns.some((item) => item.id === campaignId)) return { error: "That deal no longer exists. Reload and try again." }
+  return { ...config, campaigns: config.campaigns.filter((item) => item.id !== campaignId) }
+}
+
 // A deal ends at the close of the chosen day, local time.
 export function endOfDay(day: string): string {
   return day ? new Date(`${day}T23:59:00`).toISOString() : ""
