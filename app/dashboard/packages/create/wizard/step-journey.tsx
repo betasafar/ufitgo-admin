@@ -22,7 +22,9 @@ export function StepJourney({ state }: { state: PackageFormState }) {
             </select>
           </label>
         )}
-        <Field label="Selling season year (optional)" type="number" value={form.seasonYear} onChange={(value) => update("seasonYear", value)} min={2000} />
+        {(form.type === "hajj" || (form.type === "umrah" && form.season === "ramadan")) && (
+          <Field label="Selling season year" type="number" value={form.seasonYear} onChange={(value) => update("seasonYear", value)} min={2000} />
+        )}
         <Field label="Duration (days)" type="number" value={form.duration} onChange={(value) => update("duration", value)} min={1} />
         <Field label="Pilgrim slots" type="number" value={form.capacity} onChange={(value) => update("capacity", value)} min={bookedSlots || 1} />
         {isEdit && (
