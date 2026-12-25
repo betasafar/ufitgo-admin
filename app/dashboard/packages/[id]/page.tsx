@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import { AppSelect } from "@/components/ui/app-select"
 import { AnnouncePriceDialog } from "@/components/packages/announce-price-dialog"
+import { SpecialDealDialog } from "@/components/packages/special-deal-dialog"
 import { PackagePolicyPicker } from "@/components/packages/package-policy-picker"
 import { resolveEffectiveCommission, type CommissionRule } from "@/lib/commissions"
 import { fetchReadiness, type Readiness } from "@/components/operators/operator-payment-readiness"
@@ -158,6 +159,7 @@ export default function PackageDetailPage() {
   const [commissionsLoaded, setCommissionsLoaded] = useState(false)
   const [readiness, setReadiness] = useState<Readiness | null>(null)
   const [announcingPrice, setAnnouncingPrice] = useState(false)
+  const [editingDeal, setEditingDeal] = useState(false)
   const [notice, setNotice] = useState<{ type: "success" | "error" | "warning"; text: string } | null>(null)
 
   // Surface the outcome of an action where the admin is looking, instead of failing silently.
@@ -428,6 +430,14 @@ export default function PackageDetailPage() {
 
   return (
     <main className="space-y-6 p-5 sm:p-8">
+      {editingDeal && pkg && (
+        <SpecialDealDialog
+          packageId={Number(id)}
+          packageTitle={pkg.title ?? "This package"}
+          onClose={() => setEditingDeal(false)}
+          onDone={(message) => { setEditingDeal(false); showNotice("success", message) }}
+        />
+      )}
       {announcingPrice && pkg && (
         <AnnouncePriceDialog
           packageId={id}
@@ -489,6 +499,7 @@ export default function PackageDetailPage() {
             {salesStatusSaving ? <Loader2 className="size-4 animate-spin" /> : null}
             {isSalesPaused ? "Resume sales" : "Pause sales"}
           </button>
+          <button type="button" onClick={() => setEditingDeal(true)} className="inline-flex items-center gap-2 rounded-lg border border-[#d9dfdc] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">Special deal</button>
           {pkg.priceOnRequest && Number(pkg.prebookingAmount) > 0 && (
             <button type="button" onClick={() => setAnnouncingPrice(true)} className="inline-flex items-center gap-2 rounded-lg bg-[#0d7d5f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0b6b51]">Announce final price</button>
           )}
