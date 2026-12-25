@@ -27,6 +27,7 @@ import {
   type PackageWizardType,
 } from "../create/wizard/wizard-content"
 import { useSavedTemplates, type Template } from "../create/package-template-data"
+import { depositNoteText, planDeposit } from "@/lib/package-import"
 
 type ServiceLevel = "standard" | "premium" | "luxury"
 type PackageKind = "hajj" | "umrah" | "tour"
@@ -47,6 +48,15 @@ type ExtractedPackageCard = {
   roomSharing: string | null
   accommodation: AccommodationRow[]
   description: string | null
+  departureDate?: string | null
+  returnDate?: string | null
+  durationDays?: number | null
+  seats?: number | null
+  depositAmount?: number | null
+  registrationCloseDate?: string | null
+  finalPaymentDueDate?: string | null
+  inclusions?: string[]
+  exclusions?: string[]
   missingFields: string[]
   possibleDuplicateOf: { id: number; title: string } | null
 }
@@ -56,6 +66,9 @@ type CardState = ExtractedPackageCard & {
   departureDate: string
   returnDate: string
   capacity: string
+  registrationCloseDate: string
+  finalPaymentDueDate: string
+  depositText: string
   saving: "draft" | "publish" | null
   saved: { id: number; published: boolean } | null
   saveError: string | null
@@ -84,7 +97,19 @@ function loadStoredDraft(): StoredDraft | null {
 }
 
 function toCardState(item: ExtractedPackageCard): CardState {
-  return { ...item, duplicateAcknowledged: false, departureDate: "", returnDate: "", capacity: "", saving: null, saved: null, saveError: null }
+  return {
+    ...item,
+    duplicateAcknowledged: false,
+    departureDate: item.departureDate ?? "",
+    returnDate: item.returnDate ?? "",
+    capacity: item.seats ? String(item.seats) : "",
+    registrationCloseDate: item.registrationCloseDate ?? "",
+    finalPaymentDueDate: item.finalPaymentDueDate ?? "",
+    depositText: item.depositAmount ? String(item.depositAmount) : "",
+    saving: null,
+    saved: null,
+    saveError: null,
+  }
 }
 
 function cloneCardState(item: CardState): CardState {
@@ -133,7 +158,12 @@ function buildCreateFormData(card: CardState, template: Template): FormData {
   const itineraryStageIds = type === "hajj" ? template.itineraryStageIds.hajj : type === "umrah" ? template.itineraryStageIds.umrah : []
   const itinerary = composeChecklistText(itineraryStagesForType(type), itineraryStageIds, template.itineraryNote)
   const requiredDocuments = composeChecklistText(DOCUMENT_CHECKLIST, template.documentIds, template.documentsNote)
-  const inclusionsText = composeLines(INCLUSION_PRESETS, template.inclusionIds, template.inclusionsNote)
+  const statedInclusions = card.inclusions ?? []
+  const inclusionsText = statedInclusions.length ? statedInclusions.join("\n") : composeLines(INCLUSION_PRESETS, template.inclusionIds, template.inclusionsNote)
+  const statedExclusions = card.exclusions ?? []
+  const exclusionsText = statedExclusions.length ? `${statedExclusions.map((line) => line.replace(/[.\s]+$/, "")).join(". ")}.` : template.exclusions
+  const deposit = Number(card.depositText) || null
+  const depositPlan = planDeposit(card.price, deposit)
   const accommodationSummary = composeAccommodationSummary(card.accommodation, card.roomSharing)
   const accommodationDetails = card.accommodation
     .filter((row) => row.city.trim())
@@ -152,7 +182,7 @@ function buildCreateFormData(card: CardState, template: Template): FormData {
   body.append("accommodationDetails", JSON.stringify(accommodationDetails))
   body.append("servicesDisclosure", template.servicesNote || "Service details to be confirmed.")
   body.append("priceBasis", template.priceBasis)
-  body.append("exclusions", template.exclusions)
+  body.append("exclusions", exclusionsText)
   body.append("requiredDocuments", requiredDocuments)
   body.append("childPolicy", template.childPolicy)
   body.append("type", type)
@@ -165,13 +195,23 @@ function buildCreateFormData(card: CardState, template: Template): FormData {
   } else {
     body.append("priceOnRequest", "true")
   }
-  body.append("duration", String(journeyDefaults.duration))
+  body.append("duration", String(card.durationDays || journeyDefaults.duration))
   body.append("capacity", card.capacity.trim() ? String(Number(card.capacity)) : String(journeyDefaults.capacity))
   if (card.departureDate) body.append("departureDate", card.departureDate)
   if (card.returnDate) body.append("returnDate", card.returnDate)
   body.append("departingFrom", journeyDefaults.departingFrom)
   body.append("goingTo", journeyDefaults.goingTo)
   body.append("inclusions", JSON.stringify(inclusionsText.split("\n").map((line) => line.trim()).filter(Boolean)))
+  if (card.registrationCloseDate) body.append("registrationCloseDate", card.registrationCloseDate)
+  if (depositPlan.kind === "installment") {
+    body.append("installmentEligible", "true")
+    body.append("installmentSplitPercent", String(depositPlan.splitPercent))
+    body.append("initialDeposit", String(depositPlan.initialDeposit))
+    body.append("finalBalance", String(depositPlan.finalBalance))
+    if (card.finalPaymentDueDate) body.append("finalPaymentDueDate", card.finalPaymentDueDate)
+  } else if (deposit) {
+    body.append("paymentNote", depositNoteText(deposit, card.registrationCloseDate))
+  }
   body.append("status", "draft")
   body.append("salesStatus", "open")
   return body
@@ -497,7 +537,7 @@ export default function ImportPackagesWithAiPage() {
               </div>
 
               <div className="rounded-lg border border-[#e4c96b] bg-[#fffdf3] px-4 py-3 text-sm leading-6 text-[#5f4100]">
-                <strong>Not in the message:</strong> departure/return dates and seat counts. Standard defaults apply automatically, or set exact values per package below.
+                <strong>Filled only when the message states them:</strong> dates, seats, deposit, inclusions and exclusions. Anything missing falls back to the tier template, or you can set it per package below.
               </div>
 
               {batches.map(([batchLabel, batchCards]) => (
@@ -593,6 +633,30 @@ export default function ImportPackagesWithAiPage() {
                                     <input type="number" value={card.capacity} onChange={(event) => updateCard(card.tempId, { capacity: event.target.value })} placeholder={card.type ? String((JOURNEY_DEFAULTS[card.type] ?? JOURNEY_DEFAULTS.tour).capacity) : "Default applied"} className="mt-1.5 h-11 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 font-normal outline-none focus:border-[#0d7d5f]" />
                                   </label>
                                 </div>
+
+                                <div className="grid gap-3 sm:grid-cols-3">
+                                  <label className="block text-sm font-bold text-[#35443e]">Deposit to reserve (₦)
+                                    <input type="number" value={card.depositText} onChange={(event) => updateCard(card.tempId, { depositText: event.target.value })} placeholder="Not in message" className="mt-1.5 h-11 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 font-normal outline-none focus:border-[#0d7d5f]" />
+                                  </label>
+                                  <label className="block text-sm font-bold text-[#35443e]">Registration closes
+                                    <input type="date" value={card.registrationCloseDate} onChange={(event) => updateCard(card.tempId, { registrationCloseDate: event.target.value })} className="mt-1.5 h-11 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 font-normal outline-none focus:border-[#0d7d5f]" />
+                                  </label>
+                                  <label className="block text-sm font-bold text-[#35443e]">Final payment due
+                                    <input type="date" value={card.finalPaymentDueDate} onChange={(event) => updateCard(card.tempId, { finalPaymentDueDate: event.target.value })} className="mt-1.5 h-11 w-full rounded-lg border border-[#d3dad7] bg-[#f8faf9] px-3 font-normal outline-none focus:border-[#0d7d5f]" />
+                                  </label>
+                                </div>
+                                {(() => {
+                                  const plan = planDeposit(card.price, Number(card.depositText) || null)
+                                  if (plan.kind === "installment") return <p className="rounded-lg bg-[#eaf9f3] px-3 py-2 text-sm text-[#0c6b50]">Deposit saved as a {plan.splitPercent}/{100 - plan.splitPercent} installment plan: ₦{plan.initialDeposit.toLocaleString()} now, ₦{plan.finalBalance.toLocaleString()} balance.</p>
+                                  if (plan.kind === "note") return <p className="rounded-lg border-l-4 border-[#b06a00] bg-[#fff7df] px-3 py-2 text-sm text-[#5f4100]">{plan.reason} The deposit will be written into the payment note instead.</p>
+                                  return null
+                                })()}
+                                {((card.inclusions?.length ?? 0) > 0 || (card.exclusions?.length ?? 0) > 0) && (
+                                  <div className="rounded-lg bg-[#f8faf9] px-3 py-2 text-sm leading-6 text-[#35443e]">
+                                    {(card.inclusions?.length ?? 0) > 0 && <p><strong>Includes (from the message):</strong> {card.inclusions?.join(", ")}</p>}
+                                    {(card.exclusions?.length ?? 0) > 0 && <p><strong>Not included:</strong> {card.exclusions?.join(", ")}</p>}
+                                  </div>
+                                )}
 
                                 <p className="text-xs leading-5 text-[#68716d]">
                                   {card.serviceLevel
