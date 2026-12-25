@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { AppSelect } from "@/components/ui/app-select"
 import { PaginationBar } from "@/components/ui/pagination-bar"
+import { SpecialDealDialog } from "@/components/packages/special-deal-dialog"
 import { RowActionsMenu } from "@/components/ui/row-actions-menu"
 import { BulkDatesDialog } from "@/components/packages/bulk-dates-dialog"
 import { AddVariantDialog, GroupTripDialog } from "@/components/packages/trip-dialogs"
@@ -34,6 +35,7 @@ type PackageRecord = {
   tripGroupId?: string
   images?: string[]
   categoryName?: string
+  dealState?: "live" | "scheduled" | "paused" | null
   departureDate?: string
   returnDate?: string
   operatorId?: string | number
@@ -58,7 +60,7 @@ const collectionOptions = [
   { value: "all", label: "All collections" },
   { value: "hajj", label: "Hajj" },
   { value: "ramadan", label: "Ramadan" },
-  { value: "deal-of-week", label: "Featured campaign" },
+  { value: "deal-of-week", label: "Special deals" },
   { value: "others", label: "Others" },
 ] as const
 
@@ -82,6 +84,7 @@ function normalizePackage(raw: any): PackageRecord {
     tripGroupId: raw?.tripGroupId || undefined,
     images: Array.isArray(raw?.images) ? raw.images.filter((url: unknown) => typeof url === "string" && url) : [],
     categoryName: raw?.category?.name || undefined,
+    dealState: raw?.dealState ?? null,
     departureDate: pick(raw?.departureDate, raw?.departure_date),
     returnDate: pick(raw?.returnDate, raw?.return_date),
     operatorId: pick(raw?.operator?.id, raw?.operatorId),
@@ -183,6 +186,7 @@ export default function PackagesPage() {
   const [showManageCategories, setShowManageCategories] = useState(false)
   const [gallery, setGallery] = useState<{ targets: GalleryTarget[] } | null>(null)
   const [variantSource, setVariantSource] = useState<PackageRecord | null>(null)
+  const [dealTarget, setDealTarget] = useState<PackageRecord | null>(null)
 
   useEffect(() => {
     const partner = new URLSearchParams(window.location.search).get("partner")
@@ -640,7 +644,7 @@ export default function PackagesPage() {
                           </button>
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-bold text-[#17201c]">{pkg.title || "Untitled package"}</span>
-                            <span className="mt-0.5 block text-xs uppercase tracking-[0.06em] text-[#72807b]">{(pkg.type || "package").replaceAll("_", " ")}{pkg.categoryName && <span className="ml-2 rounded bg-[#e3f6ec] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#0c6b50]">{pkg.categoryName}</span>}{pkg.variantLabel && <span className="ml-2 rounded bg-[#fff4d6] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#8a5b00]">{pkg.variantLabel}</span>}{pkg.tripGroupId && !pkg.variantLabel && <span className="ml-2 rounded bg-[#eef3f1] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#52605a]">Grouped</span>}</span>
+                            <span className="mt-0.5 block text-xs uppercase tracking-[0.06em] text-[#72807b]">{(pkg.type || "package").replaceAll("_", " ")}{pkg.categoryName && <span className="ml-2 rounded bg-[#e3f6ec] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#0c6b50]">{pkg.categoryName}</span>}{pkg.variantLabel && <span className="ml-2 rounded bg-[#fff4d6] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#8a5b00]">{pkg.variantLabel}</span>}{pkg.tripGroupId && !pkg.variantLabel && <span className="ml-2 rounded bg-[#eef3f1] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#52605a]">Grouped</span>}{pkg.dealState && <span className="ml-2 rounded bg-[#ffe9b8] px-1.5 py-0.5 text-[10px] font-bold normal-case tracking-normal text-[#7a4b00]">{pkg.dealState === "live" ? "Special deal" : pkg.dealState === "scheduled" ? "Special deal · scheduled" : "Special deal · paused"}</span>}</span>
                           </span>
                         </div>
                       </td>
@@ -668,6 +672,7 @@ export default function PackagesPage() {
                               { label: "View details", icon: <Eye className="size-3.5" />, onClick: () => window.location.assign(`/dashboard/packages/${pkg.id}`) },
                               { label: "Images…", icon: <ImagePlus className="size-3.5" />, onClick: () => setGallery({ targets: [galleryTargetOf(pkg)] }) },
                               { label: "Add another option", onClick: () => setVariantSource(pkg) },
+                              { label: pkg.dealState ? "Remove special deal…" : "Make special deal…", onClick: () => setDealTarget(pkg) },
                               ...lifecycleActions(pkg).map((action) => ({
                                 label: action.disabledReason ? `${action.label} (${action.disabledReason.toLowerCase()})` : action.label,
                                 disabled: Boolean(action.disabledReason) || busyPackageId === String(pkg.id),
@@ -751,6 +756,14 @@ export default function PackagesPage() {
           packages={selectedPackages.map((pkg) => ({ id: String(pkg.id), title: pkg.title || `#${pkg.id}`, variantLabel: pkg.variantLabel }))}
           onCancel={() => setShowGroupDialog(false)}
           onApply={groupSelected}
+        />
+      )}
+      {dealTarget && (
+        <SpecialDealDialog
+          packageId={Number(dealTarget.id)}
+          packageTitle={dealTarget.title || `#${dealTarget.id}`}
+          onClose={() => setDealTarget(null)}
+          onDone={(message) => { setDealTarget(null); setRowNotice({ tone: "ok", text: message }); void refetch() }}
         />
       )}
       {variantSource && (

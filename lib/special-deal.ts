@@ -45,6 +45,11 @@ export function withNewCampaign(config: HomeContent, input: { id: string; title:
   return { ...config, campaigns: [...config.campaigns, campaign] }
 }
 
+export function setCampaignPaused(config: HomeContent, campaignId: string, paused: boolean): HomeContent | { error: string } {
+  if (!config.campaigns.some((item) => item.id === campaignId)) return { error: "That deal no longer exists. Reload and try again." }
+  return { ...config, campaigns: config.campaigns.map((item) => item.id === campaignId ? { ...item, enabled: !paused } : item) }
+}
+
 // A deal ends at the close of the chosen day, local time.
 export function endOfDay(day: string): string {
   return day ? new Date(`${day}T23:59:00`).toISOString() : ""

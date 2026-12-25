@@ -69,6 +69,7 @@ type PackageDetailRecord = {
   groupDiscountEnabled?: boolean
   groupDiscountThreshold?: number
   groupDiscountPercentage?: number | string
+  dealState?: "live" | "scheduled" | "paused" | null
   priceOnRequest?: boolean
   prebookingAmount?: number | string | null
   duration?: number
@@ -435,7 +436,7 @@ export default function PackageDetailPage() {
           packageId={Number(id)}
           packageTitle={pkg.title ?? "This package"}
           onClose={() => setEditingDeal(false)}
-          onDone={(message) => { setEditingDeal(false); showNotice("success", message) }}
+          onDone={(message) => { setEditingDeal(false); showNotice("success", message); void load(true) }}
         />
       )}
       {announcingPrice && pkg && (
@@ -472,6 +473,11 @@ export default function PackageDetailPage() {
               <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.04em] ${isActive ? "bg-[#eaf9f3] text-[#0c6b50] border border-[#cfeee0]" : "bg-[#f7f9f8] text-[#68716d] border border-[#dfe7e3]"}`}>
                 {pkg.status || "draft"}
               </span>
+              {pkg.dealState && (
+                <span className="inline-flex items-center rounded-full border border-[#f0d58a] bg-[#ffe9b8] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.04em] text-[#7a4b00]">
+                  {pkg.dealState === "live" ? "Special deal" : pkg.dealState === "scheduled" ? "Special deal · scheduled" : "Special deal · paused"}
+                </span>
+              )}
             </h1>
             <p className="mt-2 text-sm text-[#68716d]">
               Operated by{" "}
@@ -499,7 +505,7 @@ export default function PackageDetailPage() {
             {salesStatusSaving ? <Loader2 className="size-4 animate-spin" /> : null}
             {isSalesPaused ? "Resume sales" : "Pause sales"}
           </button>
-          <button type="button" onClick={() => setEditingDeal(true)} className="inline-flex items-center gap-2 rounded-lg border border-[#d9dfdc] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">Special deal</button>
+          <button type="button" onClick={() => setEditingDeal(true)} className="inline-flex items-center gap-2 rounded-lg border border-[#d9dfdc] bg-white px-4 py-2.5 text-sm font-bold text-[#32443d] hover:bg-[#edf3f0]">{pkg.dealState ? "Remove special deal" : "Special deal"}</button>
           {pkg.priceOnRequest && Number(pkg.prebookingAmount) > 0 && (
             <button type="button" onClick={() => setAnnouncingPrice(true)} className="inline-flex items-center gap-2 rounded-lg bg-[#0d7d5f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0b6b51]">Announce final price</button>
           )}

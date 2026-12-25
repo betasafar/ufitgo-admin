@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react"
 import { Modal, ProblemMessage, buttonClass } from "@/components/treasury/bank-routing/modal"
 import { homeContentRequest, validateHomeContent, type HomeContent } from "@/lib/home-content"
 import {
-  addToCampaign, campaignState, campaignsHolding, endOfDay, featuredSectionShown, removeFromCampaigns, withNewCampaign,
+  addToCampaign, campaignState, setCampaignPaused, campaignsHolding, endOfDay, featuredSectionShown, removeFromCampaigns, withNewCampaign,
   type CampaignState,
 } from "@/lib/special-deal"
 
@@ -98,11 +98,30 @@ export function SpecialDealDialog({ packageId, packageTitle, onClose, onDone }: 
       {config && holders.length > 0 && (
         <div className="space-y-2">
           <p className="text-sm font-bold text-[#35443e]">This package is in:</p>
-          {holders.map((campaign) => (
-            <p key={campaign.id} className="rounded-lg bg-[#eaf9f3] px-3 py-2 text-sm text-[#0c6b50]">
-              <strong>{campaign.title}</strong> · {stateLabel[campaignState(campaign)]} · ends {displayDate(campaign.endsAt)}
-            </p>
-          ))}
+          {holders.map((campaign) => {
+            const state = campaignState(campaign)
+            return (
+              <div key={campaign.id} className="space-y-2 rounded-lg bg-[#eaf9f3] px-3 py-3 text-sm text-[#0c6b50]">
+                <p><strong>{campaign.title}</strong> · {stateLabel[state]} · ends {displayDate(campaign.endsAt)} · {campaign.packageIds.length} package{campaign.packageIds.length === 1 ? "" : "s"}</p>
+                {state !== "ended" && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className={buttonClass.secondary}
+                      onClick={() => void save(
+                        setCampaignPaused(config, campaign.id, state !== "paused"),
+                        state === "paused" ? `"${campaign.title}" is live again.` : `"${campaign.title}" is paused and hidden from the app.`,
+                      )}
+                    >
+                      {state === "paused" ? "Resume deal" : "Pause deal"}
+                    </button>
+                    <span className="text-xs">{state === "paused" ? "Switches it back on." : "Hides it from the app for all its packages. Resume any time."}</span>
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
       )}
       {config && holders.length === 0 && (

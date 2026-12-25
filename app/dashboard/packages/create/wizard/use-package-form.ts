@@ -580,7 +580,9 @@ export function usePackageForm() {
     body.append("goingTo", form.goingTo);
     body.append("type", form.type);
     if (form.season) body.append("season", form.season);
-    if (form.seasonYear) body.append("seasonYear", form.seasonYear);
+    // The platform accepts a season year only for Hajj and Ramadan Umrah
+    const seasonal = form.type === "hajj" || (form.type === "umrah" && form.season === "ramadan");
+    if (form.seasonYear && seasonal) body.append("seasonYear", form.seasonYear);
     body.append("serviceLevel", form.serviceLevel);
     body.append("variantLabel", form.variantLabel.trim());
     if (priceOnRequest || form.price) body.append("price", String(priceOnRequest ? 0 : packagePrice));
@@ -653,7 +655,7 @@ export function usePackageForm() {
               bookingCloseDate: form.bookingCloseDate || null,
               operatorPolicyVersionId: form.operatorPolicyVersionId || null,
               season: form.season || null,
-              seasonYear: form.seasonYear ? Number(form.seasonYear) : null,
+              seasonYear: form.seasonYear && (form.type === "hajj" || (form.type === "umrah" && form.season === "ramadan")) ? Number(form.seasonYear) : null,
             }),
           })
         : await fetch(`/api/admin/operator-auth/packages/for-operator/${operatorId}`, { method: "POST", body });
