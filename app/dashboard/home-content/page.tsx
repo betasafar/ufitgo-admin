@@ -285,7 +285,7 @@ export default function HomeContentPage() {
       </section>
       <section className={cardClass}>
         <h3 className="text-lg font-semibold">3. Scheduled campaigns</h3>
-        <p className="text-sm text-muted-foreground">Use custom dates or 1, 3, or 4 calendar-month presets. Times are entered in your local timezone and stored as UTC. Enabled campaigns cannot overlap. No artificial countdowns or discounts are added.</p>
+        <p className="text-sm text-muted-foreground">Use custom dates or 1, 3, or 4 calendar-month presets. Times are entered in your local timezone and stored as UTC. Several campaigns can run at the same time; each gets its own Deals section on Home, soonest-ending first. No artificial countdowns or discounts are added.</p>
         <Button type="button" variant="outline" onClick={addCampaign}>Add campaign</Button>
         {!draft.campaigns.length && <p className="text-sm">No campaigns configured.</p>}
         {draft.campaigns.map((campaign, index) => <article className={cardClass} key={campaign.id}>

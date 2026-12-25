@@ -142,14 +142,5 @@ export function validateHomeContent(config: HomeContent): string | null {
       return `Select a valid season year (2000–2200) for ${campaign.title}.`
     }
   }
-  const active = config.campaigns.filter((campaign) => campaign.enabled)
-  for (let i = 0; i < active.length; i++) {
-    for (let j = i + 1; j < active.length; j++) {
-      if (Date.parse(active[i].startsAt) < Date.parse(active[j].endsAt) &&
-          Date.parse(active[j].startsAt) < Date.parse(active[i].endsAt)) {
-        return `Enabled campaigns "${active[i].title}" and "${active[j].title}" overlap. Pause one or adjust the dates.`
-      }
-    }
-  }
   return null
 }
