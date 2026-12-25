@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import { AppSelect } from "@/components/ui/app-select"
+import { AnnouncePriceDialog } from "@/components/packages/announce-price-dialog"
 import { PackagePolicyPicker } from "@/components/packages/package-policy-picker"
 import { resolveEffectiveCommission, type CommissionRule } from "@/lib/commissions"
 import { fetchReadiness, type Readiness } from "@/components/operators/operator-payment-readiness"
@@ -68,6 +69,7 @@ type PackageDetailRecord = {
   groupDiscountThreshold?: number
   groupDiscountPercentage?: number | string
   priceOnRequest?: boolean
+  prebookingAmount?: number | string | null
   duration?: number
   extensions?: Array<{ id?: number; name?: string; price?: number | string }>
   salesStatus?: string
@@ -155,6 +157,7 @@ export default function PackageDetailPage() {
   const [activeTab, setActiveTab] = useState<"details" | "bookings">("details")
   const [commissionsLoaded, setCommissionsLoaded] = useState(false)
   const [readiness, setReadiness] = useState<Readiness | null>(null)
+  const [announcingPrice, setAnnouncingPrice] = useState(false)
   const [notice, setNotice] = useState<{ type: "success" | "error" | "warning"; text: string } | null>(null)
 
   // Surface the outcome of an action where the admin is looking, instead of failing silently.
@@ -403,7 +406,8 @@ export default function PackageDetailPage() {
         ["Description", pkg.description], ["Itinerary", pkg.itinerary], ["Accommodation", pkg.accommodation],
         ["Services", pkg.servicesDisclosure], ["Inclusions", pkg.inclusions?.join(", ")], ["Exclusions", pkg.exclusions],
         ["Required documents", pkg.requiredDocuments], ["Child and infant policy", pkg.childPolicy],
-        ["Price", pkg.priceOnRequest ? "On request" : formatNaira(pkg.price)], ["Price basis", pkg.priceBasis],
+        ["Price", pkg.priceOnRequest ? (Number(pkg.prebookingAmount) > 0 ? `Final price not announced. Pre-booking at ${formatNaira(pkg.prebookingAmount ?? undefined)} per traveller` : "On request") : formatNaira(pkg.price)],
+        ...(!pkg.priceOnRequest && Number(pkg.prebookingAmount) > 0 ? [["Pre-booking amount paid", `${formatNaira(pkg.prebookingAmount ?? undefined)} per traveller`] as [string, string]] : []), ["Price basis", pkg.priceBasis],
         ["Registration fee", pkg.registrationFeeEnabled ? `${formatNaira(pkg.registrationFeeAmount)} ${pkg.registrationFeeBasis === "per_booking" ? "per booking" : "per traveller"}` : "None"],
         ["Installments", pkg.installmentEligible ? `${formatNaira(pkg.initialDeposit)} initially, ${formatNaira(pkg.finalBalance)} final${pkg.installmentSplitPercent ? ` (${pkg.installmentSplitPercent}%)` : ""}` : "Full payment"],
         ["Group discount", pkg.groupDiscountEnabled ? `${pkg.groupDiscountPercentage}% for ${pkg.groupDiscountThreshold}+ travellers` : "None"],
@@ -424,6 +428,15 @@ export default function PackageDetailPage() {
 
   return (
     <main className="space-y-6 p-5 sm:p-8">
+      {announcingPrice && pkg && (
+        <AnnouncePriceDialog
+          packageId={id}
+          title={pkg.title ?? ""}
+          prebookingAmount={Number(pkg.prebookingAmount)}
+          onClose={() => setAnnouncingPrice(false)}
+          onDone={(message) => { setAnnouncingPrice(false); showNotice("success", message); void load(true) }}
+        />
+      )}
       {notice && (
         <div
           role={notice.type === "error" ? "alert" : "status"}
@@ -476,6 +489,9 @@ export default function PackageDetailPage() {
             {salesStatusSaving ? <Loader2 className="size-4 animate-spin" /> : null}
             {isSalesPaused ? "Resume sales" : "Pause sales"}
           </button>
+          {pkg.priceOnRequest && Number(pkg.prebookingAmount) > 0 && (
+            <button type="button" onClick={() => setAnnouncingPrice(true)} className="inline-flex items-center gap-2 rounded-lg bg-[#0d7d5f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0b6b51]">Announce final price</button>
+          )}
           <button type="button" onClick={() => void deletePackage()} disabled={deleting} className="inline-flex items-center gap-2 rounded-lg border border-[#f4d0ca] bg-[#fff0ee] px-4 py-2.5 text-sm font-bold text-[#a43229] hover:bg-[#fddedb] disabled:opacity-50">
             {deleting ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
             Delete

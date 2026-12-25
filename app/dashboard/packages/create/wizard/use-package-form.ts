@@ -123,6 +123,7 @@ export function usePackageForm() {
     serviceLevel: "standard",
     price: "",
     priceOnRequest: "false",
+    prebookingAmount: "",
     duration: "",
     capacity: "",
     status: "draft",
@@ -253,6 +254,7 @@ export function usePackageForm() {
             serviceLevel: pkg?.serviceLevel || "standard",
             price: String(pkg?.price || ""),
             priceOnRequest: String(Boolean(pkg?.priceOnRequest)),
+            prebookingAmount: pkg?.prebookingAmount ? String(Number(pkg.prebookingAmount)) : "",
             duration: String(pkg?.duration || ""),
             capacity: String(pkg?.capacity || ""),
             status: pkg?.status || "draft",
@@ -583,6 +585,7 @@ export function usePackageForm() {
     body.append("variantLabel", form.variantLabel.trim());
     if (priceOnRequest || form.price) body.append("price", String(priceOnRequest ? 0 : packagePrice));
     body.append("priceOnRequest", String(priceOnRequest));
+    if (priceOnRequest && form.prebookingAmount) body.append("prebookingAmount", String(Number(form.prebookingAmount)));
     if (form.duration) body.append("duration", form.duration);
     if (form.capacity) body.append("capacity", form.capacity);
     body.append("status", form.status);
