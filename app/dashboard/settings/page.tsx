@@ -231,6 +231,7 @@ const featureToggles: Array<{
   { key: "enableWalletCheckout", label: "UfitFlex Balance & Providus Direct Transfer (#1 Checkout)", desc: "Place UfitFlex Balance & Providus Bank Transfer as Option #1 on all booking and installment checkouts (₦0 PSP cost to UfitGo)." },
   { key: "enablePaystack", label: "Paystack", desc: "Allow package payments through Paystack, including cards, bank transfer, and USSD." },
   { key: "enableOpay", label: "OPay", desc: "Allow package payments through OPay." },
+  { key: "enableScreenCapture", label: "Allow screenshots & screen recording", desc: "Controls screenshots and screen recording in the protected areas (Target Savings, Travel FX, Travel Docs, identity checks). Off keeps them blocked for everyone. Use Dev Only to record App Store review videos from an admin/tester account, then switch back Off." },
   { key: "enablePayForMe", label: "Pay for Me", desc: "Allow customers to request a payment link for another person. The mobile app also requires Paystack to be enabled." },
 ]
 
@@ -1746,7 +1747,12 @@ export default function SettingsPage() {
                             ))}
                           </div>
                           <p className="mt-1.5 text-[10px] text-[#7b8580]">
-                            {(
+                            {feature.key === "enableScreenCapture"
+                              ? ({
+                                  beta: "Capture is allowed ONLY when signed into a whitelisted Admin / tester account. Everyone else stays protected.",
+                                  live: "Capture is allowed for ALL users. Use only briefly.",
+                                } as Record<string, string>)[activeMode] ?? "Protected: screenshots and recording are blocked for everyone."
+                              : (
                               {
                                 beta: "Visible ONLY when signed into a whitelisted Admin / Dev account. Hidden in Guest mode & from public users.",
                                 live: "Visible to all users on Production & Beta.",
