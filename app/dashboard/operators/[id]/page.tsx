@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
+import { CancellationAgreementCard } from "@/components/operators/cancellation-agreement-card"
 import {
   ArrowLeft,
   ArrowRight,
@@ -963,6 +964,8 @@ export default function OperatorDetailPage() {
                   : current)}
               />
             )}
+
+            <CancellationAgreementCard operatorId={operatorId} />
 
             <section className="rounded-2xl border border-[#dbe2de] bg-white p-5">
               <div className="flex items-center justify-between">
