@@ -894,8 +894,8 @@ export default function OperatorDetailPage() {
       </div>
 
       {activeTab === "overview" && (
-        <div className="grid gap-6 xl:grid-cols-[320px_1fr]">
-          <aside className="space-y-5">
+        <div className="grid items-start gap-6 xl:grid-cols-[320px_1fr]">
+          <aside className="space-y-5 xl:col-start-1 xl:row-span-2 xl:row-start-1">
             <section className="rounded-2xl border border-[#dbe2de] bg-white p-5">
               <h3 className="font-brand text-lg font-bold text-[#17201c]">Contact</h3>
               <div className="mt-4 space-y-3 text-sm text-[#68716d]">
@@ -964,7 +964,10 @@ export default function OperatorDetailPage() {
                   : current)}
               />
             )}
+          </aside>
 
+          {/* Operational cards sit under Account controls on wide screens to keep the left column short. */}
+          <div className="order-last grid items-start gap-5 lg:grid-cols-2 xl:col-start-2 xl:row-start-2">
             <CancellationAgreementCard operatorId={operatorId} />
 
             <section className="rounded-2xl border border-[#dbe2de] bg-white p-5">
@@ -1079,9 +1082,9 @@ export default function OperatorDetailPage() {
                 </button>
               </div>
             </section>
-          </aside>
+          </div>
 
-          <section className="space-y-5">
+          <section className="space-y-5 xl:col-start-2 xl:row-start-1">
             {verificationStatus === "pending" && (
               <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
                 <div className="rounded-2xl border border-[#dbe2de] bg-white p-5">
